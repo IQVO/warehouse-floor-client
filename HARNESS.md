@@ -38,7 +38,6 @@ All jobs below are in `.github/workflows/ci.yml` (PR and push to develop/main) u
 | `docs` | Docusaurus site under `docs/`: typecheck + build | yes |
 | Docs site build/deploy | `.github/workflows/docs.yml` | PRs touching `docs/**`; deploy on main |
 | CodeQL | `.github/workflows/codeql.yml` | yes |
-| AI review | `.github/workflows/ai-review.yml` (needs `ANTHROPIC_API_KEY`; path filter `internal/domain`, `apis`, `charts`, none of which exist here, so it does not fire) | no (advisory) |
 | Browser flows | `make e2e` (station, receiving, yard in headless Chromium) | local only, by hand |
 
 Local gates: `make check-fast` (lint + typecheck; the agent Stop hook runs it), `make check` /
