@@ -37,7 +37,7 @@ only `import.meta.env` read is the Vite built-in `PROD`:
 
 | Variable | Default | Required | Meaning |
 |---|---|---|---|
-| `FLOOR_API_TARGET` | `http://localhost:8000` | no | Target of the `/api` proxy (`changeOrigin: true`) for both `npm run dev` and `npm run preview`. The default is Kong's host port in the kind cluster; the web gateway on `:80` serves HTML only and has no `/api` route. Point it at the stub (`http://localhost:8787`) to work without a cluster |
+| `FLOOR_API_TARGET` | `http://localhost:8000` | no | Target of the `/api` proxy (`changeOrigin: true`) for both `npm run dev` and `npm run preview`. The default is Kong's host port in the k3s cluster; the web gateway on `:80` serves HTML only and has no `/api` route. Point it at the stub (`http://localhost:8787`) to work without a cluster |
 
 `server.port` and `preview.port` are fixed at `5174` with `strictPort: true`:
 if the port is taken, Vite exits instead of picking another one.

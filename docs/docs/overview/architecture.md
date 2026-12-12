@@ -44,7 +44,7 @@ Source: `nginx.conf`, `vite.config.ts`, `public/sw.js`, `src/main.tsx`,
 | React app (`dist/` bundle) | all screens, scan capture, command runner, outbox | served on 8080 |
 | nginx-unprivileged | serves the shell, `GET /healthz`, answers `/api/` with `404` problem+json, sets cache headers | 8080 |
 | Service worker | precaches the app shell; never touches a non-GET request or anything under `/api/` | n/a |
-| Kong (outside this repo) | owns every `/api/<context>` route | 8000 in the kind cluster |
+| Kong (outside this repo) | owns every `/api/<context>` route | 8000 in the k3s cluster |
 | Dev server (`npm run dev`) | Vite on 5174, proxies `/api` to `FLOOR_API_TARGET` | 5174 |
 | Stub API (`npm run stub-api`) | in-memory stand-in for the two services | 8787 |
 
