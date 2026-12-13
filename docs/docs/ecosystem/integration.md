@@ -205,7 +205,7 @@ screens are not added here.
 - **No cluster deployment in warehouse-infra.** Nothing in `warehouse-infra`
   (`origin/develop`) mentions the floor client, and this repo has no chart; the
   edge that must route `/api` to Kong at the app's host is not defined anywhere
-  yet. In the kind cluster the web gateway on `:80` serves HTML only and has
+  yet. In the k3s cluster the web gateway on `:80` serves HTML only and has
   no `/api` route; Kong listens on `:8000`.
 - **No stations list, queue depth or health read.** The client never calls
   `GET /queues/.../depth` or the service health endpoints; only the stub

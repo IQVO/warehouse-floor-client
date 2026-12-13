@@ -7,7 +7,7 @@ sidebar_label: Quickstart
 # Quickstart
 
 Run the floor client locally, with the bundled stub API (no cluster) or with
-Kong in the kind cluster, and know the commands the project uses every day.
+Kong in the k3s cluster, and know the commands the project uses every day.
 
 :::note No captured run
 The commands below are taken from `package.json`, the `Makefile` and
@@ -23,7 +23,7 @@ captured from a live run.
 | a sibling checkout `../warehouse-ui-kit`, built once | `@warehouse/ui-kit` is a `file:../warehouse-ui-kit` dependency |
 | Docker with BuildKit (optional) | `make image` |
 | Chromium via Playwright (optional) | `npm run e2e:*`; `npx playwright install chromium`, or `E2E_CHROMIUM=/path/to/chrome` |
-| the kind cluster with Kong on `http://localhost:8000` (optional) | to work against the real services |
+| the k3s cluster with Kong on `http://localhost:8000` (optional) | to work against the real services |
 
 There is no database, no Kafka and no Postgres here: the client is a static
 front end. The services it talks to own all of that.
@@ -131,7 +131,7 @@ npm run dev          # FLOOR_API_TARGET defaults to http://localhost:8000 (Kong)
 E2E_MODE=real npm run e2e:station
 ```
 
-In the kind cluster Kong listens on `:8000`; the web gateway on `:80` serves
+In the k3s cluster Kong listens on `:8000`; the web gateway on `:80` serves
 HTML only and has no `/api` route, which is why the dev server proxies to Kong
 and not to `:80`. `E2E_MODE=real` registers a throwaway station, checks in, and
 claims only if the queue shows work; it never completes real work.
