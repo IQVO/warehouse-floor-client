@@ -67,9 +67,13 @@ export function decodeModules(modules: string): Decoded {
     if (c === 102) {
       if (i === 1) gs1 = true;
       else text += "\u001d";
+    } else if (set === "C") {
+      // In set C, 0..99 are digit PAIRS (99 is the pair "99", not a switch); only 100 and 101 are switches.
+      if (c === 100) set = "B";
+      else if (c > 99) throw new Error(`unsupported set C control ${c}`);
+      else text += String(c).padStart(2, "0");
     } else if (c === 99) set = "C";
-    else if (c === 100) set = "B";
-    else if (set === "C") text += String(c).padStart(2, "0");
+    else if (c > 95) throw new Error(`unsupported set B control ${c}`);
     else text += String.fromCharCode(c + 32);
   }
   return { gs1, text, codes: codes.slice() };

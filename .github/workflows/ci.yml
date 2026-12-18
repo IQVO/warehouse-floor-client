@@ -6,7 +6,7 @@ name: CI
 # resolves the same way it does on a contributor's machine.
 #
 # Job names (lint, test, typecheck, build, docs) are the branch-protection
-# contract and mirror warehouse-console. Do not rename them.
+# contract (prop-fuzz is additional) and mirror warehouse-console. Do not rename them.
 
 on:
   push:
@@ -121,6 +121,33 @@ jobs:
         working-directory: warehouse-floor-client
       - run: npm test
         working-directory: warehouse-floor-client
+
+  # Property-based tests (fast-check, `*.prop.test.ts`; fleet rule property-and-fuzz-testing, see PBT.md). `npm test`
+  # already runs them at 200 runs each; this job raises it to 2000 on every PR. A nightly run at 50000 lives in
+  # fuzz-nightly.yml and never blocks a PR.
+  prop-fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: warehouse-floor-client
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: IQVO/warehouse-ui-kit
+          ref: develop
+          path: warehouse-ui-kit
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "22"
+      - run: npm ci && npm run build
+        working-directory: warehouse-ui-kit
+      - run: npm ci
+        working-directory: warehouse-floor-client
+      - run: npm run test:prop
+        working-directory: warehouse-floor-client
+        env:
+          FC_RUNS: "2000"
 
   typecheck:
     runs-on: ubuntu-latest
