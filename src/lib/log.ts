@@ -21,7 +21,13 @@ export function sanitizeForLog(value: unknown): string {
     try {
       text = typeof value === "object" && value !== null ? JSON.stringify(value) : String(value);
     } catch {
-      text = String(value);
+      // JSON.stringify threw (BigInt, a throwing toJSON, a cycle). String() can throw too (a null-prototype
+      // object has no toString): a logger must never turn a warning into an exception in a catch block.
+      try {
+        text = String(value);
+      } catch {
+        text = "[unprintable value]";
+      }
     }
   }
   // CR, LF, the Unicode line/paragraph separators, NEL and every other C0/C1
