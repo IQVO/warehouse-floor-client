@@ -204,6 +204,15 @@ export function describeProblem(problem: Problem): Message {
   };
 }
 
+/** A command the service accepted (2xx) whose answer this build cannot read: say so, never guess at its content. */
+export function describeUnreadable(about: string): Message {
+  return {
+    tone: "warning",
+    what: `${about}The service accepted it, but its answer could not be read.`,
+    todo: `Check the screen for the result before you repeat it. ${CALL_LEAD}`,
+  };
+}
+
 /** What to tell the operator when a command is saved but not yet delivered. */
 export function describeQueued(label: string, reason: RetryReason): Message {
   return {
