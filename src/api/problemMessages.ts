@@ -1,5 +1,6 @@
 import { problemCode, type Problem } from "../lib/problem";
 import type { RetryReason } from "../lib/commands";
+import { own } from "../lib/own";
 
 /** A message for the operator: what happened, and what to do about it. */
 export interface Message {
@@ -168,7 +169,7 @@ const BY_CODE: Record<string, Message> = {
 };
 
 export function describeProblem(problem: Problem): Message {
-  const known = BY_CODE[problemCode(problem)];
+  const known = own(BY_CODE, problemCode(problem));
   if (known !== undefined) return known;
 
   // Not one of ours: a gateway or proxy answered (HTML or empty body), or a new
