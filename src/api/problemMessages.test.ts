@@ -58,6 +58,12 @@ describe("describeProblem", () => {
   });
 });
 
+describe("describeProblem with a title that is only punctuation (shrunk by fast-check)", () => {
+  it.each([" . ", ".", "...", " "])("%j does not become a lone dot", (title) => {
+    expect(describeProblem(p("brand-new-code", 422, title)).what).toBe("The system refused that request.");
+  });
+});
+
 describe("lookups by a code the server sent never read Object.prototype (shrunk by fast-check)", () => {
   it.each(["constructor", "toString", "__proto__", "hasOwnProperty"])("%s is an unknown code, not a table hit", (word) => {
     const generic = describeProblem(p("brand-new-code", 422, "T"));

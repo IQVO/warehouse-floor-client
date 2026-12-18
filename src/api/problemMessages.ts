@@ -168,6 +168,12 @@ const BY_CODE: Record<string, Message> = {
   },
 };
 
+/** The service's category title as a sentence; a title that is blank or only dots says nothing, so it gets the plain wording. */
+function refusedTitle(title: string): string {
+  const words = title.trim().replace(/[.\s]+$/, "");
+  return words === "" ? "The system refused that request." : `${words}.`;
+}
+
 export function describeProblem(problem: Problem): Message {
   const known = own(BY_CODE, problemCode(problem));
   if (known !== undefined) return known;
@@ -193,7 +199,7 @@ export function describeProblem(problem: Problem): Message {
   return {
     tone: problem.status >= 500 ? "danger" : "warning",
     // `title` is the service's fixed, category-level summary (never request data).
-    what: problem.title.trim() !== "" ? `${problem.title.trim().replace(/[.\s]+$/, "")}.` : "The system refused that request.",
+    what: refusedTitle(problem.title),
     todo: `Try again. ${CALL_LEAD}`,
   };
 }
