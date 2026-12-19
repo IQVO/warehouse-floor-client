@@ -59,6 +59,11 @@ describe("rule: every interactive element has an accessible name", () => {
     expect(problems.length).toBeGreaterThan(0);
   });
 
+  it("flags a focusable element no naming rule judges: a control this test cannot vouch for", async () => {
+    const problems = await withHost("<div tabindex='0'>looks like text</div>", (host) => unnamedInteractive(host));
+    expect(problems).toEqual(['not judged by any naming rule: <div tabindex="0">looks like text</div>']);
+  });
+
   it("accepts a control named by its text, a <label>, aria-label or aria-labelledby", async () => {
     const problems = await withHost(
       `<button type='button'>Go</button>
