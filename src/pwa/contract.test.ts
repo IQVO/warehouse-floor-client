@@ -43,6 +43,16 @@ beforeAll(async () => {
 
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
+/** The first 24 bytes of a PNG: signature, IHDR length and type, width, height (all pngSize reads). */
+function png(width: number, height: number): Buffer {
+  const b = Buffer.alloc(24);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(b);
+  b.write("IHDR", 12);
+  b.writeUInt32BE(width, 16);
+  b.writeUInt32BE(height, 20);
+  return b;
+}
+
 /** A copy of the good dist/ with `change` applied. */
 function build(change: (files: Map<string, Buffer>) => void = () => undefined): Dist {
   const files = new Map(base);
@@ -89,6 +99,26 @@ describe("the good fixture", () => {
     expect(out.measured?.all.count).toBe(6); // sw.js is not part of the shell it precaches
     expect(out.measured?.js.count).toBe(1);
     expect(out.measured?.css.count).toBe(1);
+  });
+
+  it("checkDist on disk reports a broken build: an icon deleted, an asset missing from the list, a budget exceeded", async () => {
+    const bad = mkdtempSync(join(tmpdir(), "floor-pwa-bad-"));
+    try {
+      for (const [p, bytes] of base) {
+        mkdirSync(join(bad, p, ".."), { recursive: true });
+        if (p !== "/icons/icon-512.png") writeFileSync(join(bad, p), bytes);
+      }
+      const out = await checkDist(bad, { ...BUDGET, cssGzipBytes: 1 });
+      expect(out.problems).toEqual([
+        "manifest icon /icons/icon-512.png is not in dist/",
+        "sw.js precache list names /icons/icon-512.png, which is not in dist/ (stale: install would fail and no worker would ever activate)",
+        `sw.js CACHE_VERSION ${readStamp(text({ files: base }, "/sw.js")).version} does not match the content hash of dist/ (${expectedVersion({ files: new Map([...base].filter(([p]) => p !== "/icons/icon-512.png")) })}): a changed build would keep serving the old cache`,
+        "sw.js install failed against dist/: install: /icons/icon-512.png is not in dist/",
+        `CSS (gzip) is ${measure({ files: new Map([...base].filter(([p]) => p !== "/icons/icon-512.png")) }).css.gzip} B, over the budget of 1 B`,
+      ]);
+    } finally {
+      rmSync(bad, { recursive: true, force: true });
+    }
   });
 
   it("checkDist says what to do when there is no build, or the manifest is not JSON", async () => {
@@ -165,6 +195,33 @@ describe("manifest", () => {
     expect(manifestProblems(wrongType)).toHaveLength(2);
   });
 
+  it("start_url must start with a slash and begin with the scope (not merely contain or end with it)", () => {
+    expect(manifestProblems(withManifest((m) => (m.start_url = "app/")))).toEqual(['manifest.start_url "app/" must be an absolute path on this origin', 'manifest.start_url "app/" is outside scope "/"']);
+    expect(manifestProblems(withManifest((m) => ((m.scope = "/app/"), (m.start_url = "/x/app/"))))).toEqual(['manifest.start_url "/x/app/" is outside scope "/app/"']);
+  });
+
+  it("display is named in the refusal", () => {
+    expect(manifestProblems(withManifest((m) => (m.display = "browser")))).toEqual(['manifest.display is "browser": an installed floor app opens without browser chrome (standalone, fullscreen, minimal-ui)']);
+  });
+
+  it("one icon entry may list several sizes; an entry without sizes is ignored; one maskable entry per size is enough", () => {
+    const merged = withManifest((m) => {
+      const [a, b] = m.icons as [Record<string, unknown>, Record<string, unknown>];
+      m.icons = [{ ...a, sizes: "192x192 512x512", src: "/icons/icon-192.png" }, { src: "/x.png" }, { ...b, purpose: "any" }];
+    });
+    // the merged entry claims 512x512 for a 192 file: that one size problem, while both sizes are found and maskable
+    expect(manifestProblems(merged)).toEqual(["manifest icon /icons/icon-192.png claims 512x512 but is 192x192"]);
+    const mixed = withManifest((m) => (m.icons = [...m.icons, { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" }]));
+    expect(manifestProblems(mixed)).toEqual([]);
+  });
+
+  it("an icon is judged on width AND height", () => {
+    const tall = build((f) => f.set("/icons/icon-512.png", png(512, 100)));
+    expect(manifestProblems(tall)).toEqual(["manifest icon /icons/icon-512.png claims 512x512 but is 512x100"]);
+    const wide = build((f) => f.set("/icons/icon-512.png", png(100, 512)));
+    expect(manifestProblems(wide)).toEqual(["manifest icon /icons/icon-512.png claims 512x512 but is 100x512"]);
+  });
+
   it("a manifest with no icons list is refused for both sizes, not a crash", () => {
     expect(manifestProblems(withManifest((m) => delete (m as Record<string, unknown>).icons))).toEqual(["manifest.icons has no 192x192 icon", "manifest.icons has no 512x512 icon"]);
   });
@@ -174,6 +231,14 @@ describe("pngSize", () => {
   it("reads the IHDR of the shipped icons", () => {
     expect(pngSize(base.get("/icons/icon-192.png") as Buffer)).toEqual({ width: 192, height: 192 });
     expect(pngSize(base.get("/icons/icon-512.png") as Buffer)).toEqual({ width: 512, height: 512 });
+  });
+  it("reads exactly 24 bytes, and one wrong signature byte anywhere is not a PNG", () => {
+    expect(pngSize(png(7, 9))).toEqual({ width: 7, height: 9 });
+    for (let i = 0; i < 8; i++) {
+      const broken = png(7, 9);
+      broken[i] = (broken[i] ?? 0) ^ 0xff;
+      expect(pngSize(broken)).toBeNull();
+    }
   });
   it("is null for anything else, including a PNG signature that is cut short", () => {
     expect(pngSize(Buffer.from("not a png at all, not a png at all"))).toBeNull();
@@ -198,6 +263,19 @@ describe("index.html", () => {
     expect(htmlProblems(withHtml(HTML.replace("<title>Warehouse Floor</title>", "<title> </title>")))).toEqual(["index.html has no title"]);
     expect(htmlProblems(withHtml(HTML.replace('<html lang="en">', "<html>")))).toEqual(["index.html: <html> has no lang attribute"]);
   });
+  it("attribute order, spacing and extra attributes do not matter", () => {
+    const html = `<!doctype html><html data-x="1" lang = "en"><head><meta content="#0b0f14" name = "theme-color" /><meta content="width=device-width" name = "viewport">
+      <link crossorigin rel = "manifest" href="/manifest.webmanifest"><title>Floor</title></head><body><div class="a" id = "root"></div></body></html>`;
+    expect(htmlProblems(withHtml(html))).toEqual([]);
+    expect(referencedAssets('<script defer type="module" src = "/a.js"></script><link crossorigin rel="stylesheet" href = "/b.css">')).toEqual(["/a.js", "/b.css"]);
+    expect(htmlProblems(withHtml(html.replace("<title>Floor</title>", "<title>\n  Floor</title>")))).toEqual([]);
+  });
+
+  it("a manifest without a theme colour does not crash the comparison", () => {
+    const d = withManifest((m) => delete m.theme_color);
+    expect(htmlProblems(d)).toEqual([]);
+  });
+
   it("referencedAssets lists what the page loads, local paths only", () => {
     expect(referencedAssets(HTML)).toEqual(["/manifest.webmanifest", "/icons/icon-192.png", "/assets/index-AAAA1111.js", "/assets/index-BBBB2222.css"]);
     expect(referencedAssets('<script src="//cdn.example/x.js"></script><link href="https://x.example/a.css"><script src="/a.js?v=1#x"></script>')).toEqual(["/a.js"]);
@@ -262,6 +340,15 @@ describe("service worker precache", () => {
     expect(expectedVersion(build((f) => f.set("/extra.txt", Buffer.from(""))))).not.toBe(v);
   });
 
+  it("the version does not depend on the order the files were listed in", () => {
+    const reversed = build((f) => {
+      const entries = [...f].reverse();
+      f.clear();
+      for (const [k, v] of entries) f.set(k, v);
+    });
+    expect(expectedVersion(reversed)).toBe(expectedVersion(build()));
+  });
+
   it("readStamp is null for a list that is not JSON", () => {
     expect(readStamp("const PRECACHE = [oops];")).toEqual({ precache: null, version: null });
     expect(readStamp("nothing here")).toEqual({ precache: null, version: null });
@@ -292,6 +379,11 @@ describe("offline", () => {
     expect(await checkOffline(SW().replace('if (url.pathname.startsWith("/api/")) return;', ""), build())).toEqual(["sw.js intercepts a GET under /api/"]);
     expect(await checkOffline(SW().replace('if (request.method !== "GET") return;', ""), build())).toEqual(["sw.js intercepts a command (POST)"]);
     expect(await checkOffline(SW().replace("if (url.origin !== self.location.origin) return;", ""), build())).toEqual(["sw.js intercepts a cross-origin GET"]);
+  });
+
+  it("a built asset that the worker does not precache is not served offline", async () => {
+    const d = withStamp((l) => l.filter((p) => p !== "/assets/index-AAAA1111.js"));
+    expect(await checkOffline(text(d, "/sw.js"), d)).toEqual(["offline, the hashed asset /assets/index-AAAA1111.js is not served from the cache"]);
   });
 
   it("an install that cannot fetch a listed file fails loudly", async () => {
@@ -343,6 +435,11 @@ describe("bundle budget", () => {
     expect(checkBudget(build(), {})).toHaveLength(6);
     expect(checkBudget(build(), {})).toContain("bundle budget has no limit for CSS (gzip)");
     expect(checkBudget(build(), { ...BUDGET, maxFiles: undefined })).toEqual(["bundle budget has no limit for number of precached files"]);
+  });
+
+  it("every source map is listed", () => {
+    const d = build((f) => (f.set("/a.js.map", Buffer.from("{}")), f.set("/b.js.map", Buffer.from("{}"))));
+    expect(checkBudget(d, BUDGET)).toEqual(["source maps ship in dist/: /a.js.map, /b.js.map"]);
   });
 
   it("source maps in dist/ are refused", () => {

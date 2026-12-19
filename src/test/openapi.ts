@@ -8,7 +8,8 @@ import { parse } from "yaml";
  * client against it. A request is judged on what the producer publishes, not on what this client believes:
  *   - the route exists (method + path template; a literal segment wins over a `{param}`),
  *   - every query parameter is declared, required ones are present, values fit their schema,
- *   - the JSON body fits the request schema (the services reject unknown fields: `additionalProperties: false`),
+ *   - the JSON body fits the request schema (unknown fields are refused where the spec closes the object with
+ *     `additionalProperties: false`, as inbound-receiving does; fulfillment-execution and yard-management leave theirs open),
  *   - there is a body exactly when the operation has a request body,
  *   - every header the operation requires is sent, with a value that fits its schema (Idempotency-Key: 1-128 printable ASCII).
  * Where the specs live: `FLOOR_SPEC_DIR` (default: the parent directory, beside this repo), laid out as

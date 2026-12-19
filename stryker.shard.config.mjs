@@ -15,7 +15,8 @@ const SHARDS = {
   lib: ["src/lib/**/*.ts", "!src/lib/commands.ts", ...OUTBOX.map((f) => `!${f}`)],
   api: ["src/api/**/*.ts"],
   // Everything else, so a new folder under src/ is never left out of the gate.
-  ui: ["src/**/*.ts", "!src/lib/**", "!src/api/**"],
+  // (scripts/lib/*.mjs, the built-output contract, is in this shard.)
+  ui: ["src/**/*.ts", "scripts/lib/**/*.mjs", "!src/lib/**", "!src/api/**"],
 };
 
 const shard = process.env.STRYKER_SHARD ?? "";
