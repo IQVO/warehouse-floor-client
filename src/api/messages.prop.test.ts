@@ -19,13 +19,21 @@ const problem: fc.Arbitrary<Problem> = fc.record({
 
 const TONES = ["info", "success", "warning", "danger"];
 
+/**
+ * The label of a saved action ("check-in", "trailer move"...) is a constant of this app, echoed verbatim. A label
+ * that itself spells a leaked-JS token ("NaN", "undefined") would make `expectSpeakable` blame the copy for the
+ * caller's words (prop-fuzz found `"NaN"` at 2000 runs), so the generator leaves those tokens out.
+ */
+const LEAK = /undefined|\[object|NaN|function /;
+const label = fc.string({ maxLength: 20 }).filter((s) => !LEAK.test(s));
+
 /** A message an operator can act on: real words, no leaked JS. */
 function expectSpeakable(m: Message): void {
   expect(TONES).toContain(m.tone);
   for (const text of [m.what, m.todo]) {
     expect(typeof text).toBe("string");
     expect(text.trim().replace(/[.\s]/g, "")).not.toBe("");
-    expect(text).not.toMatch(/undefined|\[object|NaN|function /);
+    expect(text).not.toMatch(LEAK);
   }
 }
 
@@ -52,7 +60,7 @@ describe("problem copy (properties)", () => {
     },
   );
 
-  test.prop([fc.constantFrom("queued" as const, "unsent" as const), fc.constantFrom("offline" as const, "unreachable" as const, "unavailable" as const), fc.string({ maxLength: 20 })], fcParams())(
+  test.prop([fc.constantFrom("queued" as const, "unsent" as const), fc.constantFrom("offline" as const, "unreachable" as const, "unavailable" as const), label], fcParams())(
     "a yard failure is never silent unless the command was a success",
     (state, reason, label) => {
       const m = describeYardFailure({ state, reason, key: "k" } as never, label);

@@ -53,6 +53,29 @@ describe("loadPersisted (properties)", () => {
     },
   );
 
+  // A stored state written by another build (or edited by hand) with ONE field of the wrong type: the part that
+  // holds it is dropped whole, the rest is kept. Random JSON almost never produces these near misses.
+  const BAD = fc.oneof(fc.constant(null), fc.boolean(), fc.constant([]), fc.constant({})); // never a string or a number
+  const FIELDS = ["station", "station.id", "held", "held.task", "held.task.id", "held.leaseExpiresAt", "held.leaseDurationMs", "occupantId"] as const;
+  test.prop([station, held, fc.string({ maxLength: 8 }), fc.constantFrom(...FIELDS), BAD], fcParams())(
+    "one field of the wrong type drops exactly the part that holds it (station, held task or occupant)",
+    (st, hd, occupant, field, bad) => {
+      const raw = JSON.parse(JSON.stringify({ station: st, occupantId: occupant, held: hd })) as Record<string, Record<string, unknown>>;
+      const [top, ...rest] = field.split(".") as [string, ...string[]];
+      if (rest.length === 0) (raw as Record<string, unknown>)[top] = bad;
+      else {
+        let at = raw[top] as Record<string, unknown>;
+        for (const k of rest.slice(0, -1)) at = at[k] as Record<string, unknown>;
+        at[rest.at(-1) as string] = bad;
+      }
+      const back = loadPersisted(JSON.stringify(raw));
+      const stationBroken = top === "station";
+      expect(back.station).toEqual(stationBroken ? null : st);
+      expect(back.occupantId).toBe(top === "occupantId" ? null : occupant);
+      expect(back.held).toEqual(stationBroken || top === "held" ? null : hd);
+    },
+  );
+
   test.prop([persisted], fcParams())("what was saved is what comes back (a held task only together with its station)", (state) => {
     const back = loadPersisted(JSON.stringify(state));
     const expected: Persisted = { station: state.station as Persisted["station"], occupantId: state.occupantId, held: state.station === null ? null : (state.held as Persisted["held"]) };

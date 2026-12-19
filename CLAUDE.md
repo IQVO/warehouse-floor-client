@@ -70,7 +70,7 @@ make check        # lint typecheck test build docs (mirrors ci.yml); check-all =
 make dev          # vite on :5174 proxying /api to Kong; FLOOR_API_TARGET=... overrides
 make stub-api     # in-memory fulfillment-execution stand-in on :8787
 make prop         # property-based tests only (fast-check), FC_RUNS=2000; see PBT.md
-make prop         # property-based tests only (fast-check), FC_RUNS=2000; see PBT.md
+make mutation     # StrykerJS mutation run (incremental; --force for all); see MUTATION.md
 make e2e          # headless Chromium station, receiving and yard flows against E2E_BASE
 make guide-lint   # these guides: skills load, references resolve, context budget
 make harness-test # unit-test the agent hooks
@@ -94,10 +94,8 @@ and the offline outbox fail in ways unit tests do not show.
   `docs/docs/operations/`: configuration, runbook, troubleshooting.
   `docs/docs/development/testing.md`. ADRs: `docs/docs/adr/`.
 - `.claude/rules/fleet/readme-standard.md`: fleet README standard (template copy).
-- `.claude/rules/fleet/property-and-fuzz-testing.md` and `PBT.md`: the property-based tests, what they cover and
-  what they found.
-- `.claude/rules/fleet/property-and-fuzz-testing.md` and `PBT.md`: the property-based tests, what they cover and
-  what they found.
+- `.claude/rules/fleet/property-and-fuzz-testing.md` and `PBT.md`: the property-based and model-based tests, what
+  they cover and what they found. `MUTATION.md`: the mutation score, its gate and the surviving mutants.
 - `.claude/skills/run-floor-client-locally/`: drive a change in a real browser
   (ui-kit sibling, stub, dev server, headless flows).
 - `HARNESS.md`: every sensor and hook this repo runs, and when.

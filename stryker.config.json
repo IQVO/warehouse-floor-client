@@ -1,0 +1,50 @@
+{
+  "$schema": "./node_modules/@stryker-mutator/core/schema/stryker-schema.json",
+  "packageManager": "npm",
+  "testRunner": "vitest",
+  "vitest": {
+    "configFile": "vitest.config.ts"
+  },
+  "coverageAnalysis": "perTest",
+  "mutate": [
+    "src/**/*.ts",
+    "!src/**/*.test.ts",
+    "!src/test/**",
+    "!src/**/*.d.ts",
+    "!src/**/types.ts"
+  ],
+  "ignorePatterns": [
+    ".agents",
+    ".claude",
+    ".codex",
+    ".opencode",
+    "docs",
+    "reports",
+    "coverage",
+    "dist",
+    "e2e-shots",
+    "INCIDENTS.md"
+  ],
+  "reporters": [
+    "clear-text",
+    "progress",
+    "html",
+    "json"
+  ],
+  "htmlReporter": {
+    "fileName": "reports/mutation/mutation.html"
+  },
+  "jsonReporter": {
+    "fileName": "reports/mutation/mutation.json"
+  },
+  "incremental": true,
+  "incrementalFile": "reports/stryker-incremental.json",
+  "concurrency": 4,
+  "timeoutMS": 20000,
+  "thresholds": {
+    "high": 90,
+    "low": 75,
+    "break": 86
+  },
+  "ignoreStatic": true
+}

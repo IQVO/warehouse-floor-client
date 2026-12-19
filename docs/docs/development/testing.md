@@ -11,8 +11,8 @@ vitest, one hand-run browser flow per slice against an in-memory stub, and CI
 gates for lint, file length, the agent guides, types, build and this
 documentation site. `npm test` runs with coverage and fails under the
 thresholds in `vitest.config.ts` (statements 90, branches 83, functions 91,
-lines 94). There are no contract, mutation or fitness jobs in this repo (the `prop-fuzz` job runs the property tests, see below), and
-the browser flows are not part of CI.
+lines 94). There are no contract or fitness jobs in this repo (the `prop-fuzz` job runs the property and model-based tests, and
+the `mutation` job runs StrykerJS on every pull request, see below), and the browser flows are not part of CI.
 
 ## The pyramid as it is
 
@@ -20,6 +20,8 @@ the browser flows are not part of CI.
 |---|---|---|---|
 | Unit (pure logic, no React) | vitest, jsdom | `src/lib/*.test.ts`, `src/lib/gs1/gs1.test.ts`, `src/lib/barcode/barcode.test.ts`, `src/api/problemMessages.test.ts`, `src/api/yardManagement.test.ts`, `src/features/task/confirmPlan.test.ts`, `src/features/yard/checkInRules.test.ts`, `yardFormat.test.ts`, `yardScan.test.ts`, `src/pwa/register.test.ts` | yes (`test`) |
 | Property-based (outbox, runner, scans, barcodes, parsers, mappers) | fast-check + `@fast-check/vitest`, jsdom | `src/**/*.prop.test.ts` (20 files, listed in `PBT.md`) | yes: inside `test` at 200 runs per property, and `prop-fuzz` at 2000 (`npm run test:prop`); nightly at 50000 (`fuzz-nightly.yml`) |
+| Model-based (outbox replay, runner, connectivity, scan deduper, notice and turn-away state) | fast-check `fc.commands` + `fc.modelRun` / `fc.asyncModelRun` with `fc.scheduler()` | `src/**/*.model.prop.test.ts`, plus the models in `outbox.prop.test.ts` and `commands.prop.test.ts` ("Model-based coverage" in `PBT.md`) | yes, with the property tests |
+| Mutation | StrykerJS + `@stryker-mutator/vitest-runner`, every `src/**/*.ts` that is not a test | `stryker.config.json`, `MUTATION.md` | yes: `mutation` on every pull request (incremental, fails under `thresholds.break`); a full run weekly (`mutation-weekly.yml`) |
 | Service worker | vitest, evaluating `public/sw.js` in a `node:vm` sandbox with a fake worker scope and Cache API | `src/pwa/sw.test.ts` | yes (`test`) |
 | Component / screen | vitest + Testing Library + user-event | `src/components/ScanInput.test.tsx`, `src/components/StuckOutboxBanner.test.tsx`, `src/features/station/StationScreen.test.tsx`, `src/features/task/TaskScreen.test.tsx`, `src/features/task/PickScan.test.tsx`, `src/features/receiving/ReceivingScreen.test.tsx`, `src/features/yard/GateScreen.test.tsx`, `HostlerScreen.test.tsx`, `DockScreen.test.tsx`, `src/app/SettledNotices.test.tsx` | yes (`test`) |
 | Stub over HTTP | vitest spawning `scripts/stub-api.mjs` on a free port | `src/test/stubApi.test.ts` | yes (`test`) |
