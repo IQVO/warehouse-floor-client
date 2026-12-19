@@ -1,7 +1,7 @@
 # Makefile for warehouse-floor-client: thin wrappers over npm so `make check` works in every fleet repo.
-.PHONY: help install lint typecheck test prop mutation build docs check check-all check-fast guide-lint harness-test dev stub-api e2e image
+.PHONY: help install lint typecheck test a11y contract prop mutation build check-dist docs check check-all check-fast guide-lint harness-test dev stub-api e2e image
 help:
-	@echo "targets: install lint typecheck test prop mutation build docs check check-all check-fast guide-lint harness-test dev stub-api e2e image"
+	@echo "targets: install lint typecheck test a11y contract prop mutation build check-dist docs check check-all check-fast guide-lint harness-test dev stub-api e2e image"
 install:
 	npm ci
 lint:
@@ -10,6 +10,12 @@ typecheck:
 	npm run typecheck
 test:
 	npm test
+# Accessibility only: axe over every screen state + the floor rules (names, 44px touch targets). See docs/docs/development/testing.md.
+a11y:
+	npm run test:a11y
+# API contract against the producers' OpenAPI (needs fulfillment-execution, inbound-receiving, yard-management checked out beside this repo, or FLOOR_SPEC_DIR=<dir>).
+contract:
+	FLOOR_CONTRACT_REQUIRED=1 npm run test:contract
 # Property-based tests only (fast-check), 2000 runs each; FC_RUNS=50000 make prop is the nightly size. See PBT.md.
 prop:
 	FC_RUNS=$${FC_RUNS:-2000} npm run test:prop
@@ -18,10 +24,13 @@ mutation:
 	npm run test:mutation
 build:
 	npm run build
+# The BUILT output: manifest, stamped service worker precache list, offline fallback, bundle budget (needs `make build` first).
+check-dist:
+	npm run check:dist
 # Docusaurus site in docs/ (the CI `docs` job runs the same three steps).
 docs:
 	cd docs && npm ci && npm run typecheck && npm run build
-check: lint typecheck test build docs
+check: lint typecheck test build check-dist docs
 check-all: check
 # Fast local gate: the agent Stop hook (scripts/harness/hook.py stop) runs it.
 check-fast: lint typecheck

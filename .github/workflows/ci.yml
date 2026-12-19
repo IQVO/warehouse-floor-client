@@ -6,7 +6,7 @@ name: CI
 # resolves the same way it does on a contributor's machine.
 #
 # Job names (lint, test, typecheck, build, docs) are the branch-protection
-# contract (prop-fuzz and mutation are additional) and mirror warehouse-console. Do not rename them.
+# contract (prop-fuzz, mutation, a11y and api-contract are additional) and mirror warehouse-console. Do not rename them.
 
 on:
   push:
@@ -121,6 +121,79 @@ jobs:
         working-directory: warehouse-floor-client
       - run: npm test
         working-directory: warehouse-floor-client
+
+  # Accessibility (axe-core over every screen in each reachable state, plus the floor rules: every control named, every
+  # touch target at least 44px; src/a11y, oracle in src/test/a11y.ts). `npm test` runs these files too; this job names
+  # them so a red accessibility check is not buried in the unit-test log. See docs/docs/development/testing.md.
+  a11y:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: warehouse-floor-client
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: IQVO/warehouse-ui-kit
+          ref: develop
+          path: warehouse-ui-kit
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+      - run: npm ci && npm run build
+        working-directory: warehouse-ui-kit
+      - run: npm ci
+        working-directory: warehouse-floor-client
+      - run: npm run test:a11y
+        working-directory: warehouse-floor-client
+
+  # API contract: every request the client can send (commands, reads, form-built bodies, value lists) judged against the
+  # producers' OpenAPI documents, read from the develop of fulfillment-execution, inbound-receiving and yard-management
+  # checked out beside this repo (src/api/contract.test.ts, oracle in src/test/openapi.ts). FLOOR_CONTRACT_REQUIRED=1 turns
+  # a missing spec into a failure. Red means a producer changed what it accepts, or the client drifted from it: the client
+  # is the Conformist, so fix the client (or open the producer PR first and say so). Behaviour is not judged here: the
+  # key-ignored-on-station/task-routes observation in PBT.md is a server behaviour and keeps its `it.fails` pin.
+  api-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: warehouse-floor-client
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: IQVO/warehouse-ui-kit
+          ref: develop
+          path: warehouse-ui-kit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: IQVO/fulfillment-execution
+          ref: develop
+          path: fulfillment-execution
+          sparse-checkout: apis
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: IQVO/inbound-receiving
+          ref: develop
+          path: inbound-receiving
+          sparse-checkout: apis
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: IQVO/yard-management
+          ref: develop
+          path: yard-management
+          sparse-checkout: apis
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+      - run: npm ci && npm run build
+        working-directory: warehouse-ui-kit
+      - run: npm ci
+        working-directory: warehouse-floor-client
+      - run: npm run test:contract
+        working-directory: warehouse-floor-client
+        env:
+          FLOOR_CONTRACT_REQUIRED: "1"
 
   # Property-based tests (fast-check, `*.prop.test.ts`; fleet rule property-and-fuzz-testing, see PBT.md). `npm test`
   # already runs them at 200 runs each; this job raises it to 2000 on every PR. A nightly run at 50000 lives in
@@ -261,6 +334,10 @@ jobs:
       - run: npm ci
         working-directory: warehouse-floor-client
       - run: npm run build
+        working-directory: warehouse-floor-client
+      # The built output is what ships: manifest, stamped service worker (precache list = every hashed asset, none stale),
+      # offline fallback and bundle budget (scripts/check-pwa.mjs, scripts/bundle-budget.json).
+      - run: npm run check:dist
         working-directory: warehouse-floor-client
 
   # Docusaurus site in docs/ (same job as warehouse-console): typecheck and a

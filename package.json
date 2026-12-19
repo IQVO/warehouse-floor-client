@@ -11,6 +11,9 @@
     "preview": "vite preview --port 5174",
     "test": "vitest run --coverage",
     "test:watch": "vitest",
+    "test:a11y": "vitest run src/a11y",
+    "test:contract": "vitest run src/api/contract.test.ts src/api/openapiOracle.test.ts",
+    "check:dist": "node scripts/check-pwa.mjs",
     "test:prop": "vitest run --testTimeout=0 .prop.test.",
     "test:mutation": "stryker run",
     "stub-api": "node scripts/stub-api.mjs",
@@ -36,13 +39,16 @@
     "@types/react-dom": "^19.2.4",
     "@vitejs/plugin-react": "^6.1.0",
     "@vitest/coverage-v8": "^5.0.5",
+    "ajv": "^8.20.0",
+    "axe-core": "^4.14.1",
     "fast-check": "^5.0.1",
     "jsdom": "^30.0.1",
     "oxlint": "^1.79.0",
     "playwright": "^1.62.1",
     "typescript": "~6.0.2",
     "vite": "^8.2.2",
-    "vitest": "^5.0.0"
+    "vitest": "^5.0.0",
+    "yaml": "^2.9.1"
   },
   "overrides": {
     "react-router@>=7.0.0 <7.18.5": "^7.18.7"
