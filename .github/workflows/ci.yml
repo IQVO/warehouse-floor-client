@@ -152,7 +152,7 @@ jobs:
   # Mutation testing (StrykerJS + vitest runner, fleet standard section 4; see MUTATION.md). Incremental: the
   # previous result (reports/stryker-incremental.json) is restored from this branch's cache, else develop's (the
   # weekly full run in mutation-weekly.yml refreshes it), so only mutants in changed code or covered by changed
-  # tests run again. A full run takes ~50 min on a GitHub runner, so it is split into three shards
+  # tests run again. A full run takes ~50 min on a GitHub runner, so it is split into five shards
   # (stryker.shard.config.mjs) that each fit the 30-minute budget; job `mutation` adds their reports up and fails
   # under thresholds.break of stryker.config.json.
   mutation-shard:
@@ -162,7 +162,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [lib, api, ui]
+        shard: [runner, outbox, lib, api, ui]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

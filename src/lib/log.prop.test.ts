@@ -55,3 +55,40 @@ describe("log-injection guard (properties)", () => {
     }
   });
 });
+
+describe("sanitizeForLog (reference oracle, mutation gaps)", () => {
+  const printable = fc.stringMatching(/^[ -~]{0,40}$/);
+
+  test.prop([printable, printable], fcParams())("an Error is logged as `name: message`", (name, message) => {
+    const e = new Error(message);
+    e.name = name;
+    expect(sanitizeForLog(e)).toBe(`${name}: ${message}`);
+  });
+
+  test.prop([fc.dictionary(fc.stringMatching(/^[a-z]{1,6}$/), fc.oneof(printable, fc.integer(), fc.boolean(), fc.constant(null)), { maxKeys: 4 })], fcParams())(
+    "a plain object is logged as its JSON, not as [object Object]",
+    (o) => {
+      const json = JSON.stringify(o);
+      expect(sanitizeForLog(o)).toBe(json.length > 200 ? `${json.slice(0, 200)}...` : json);
+    },
+  );
+
+  test.prop([fc.stringMatching(/^[a-z]{200}$/)], fcParams())("exactly 200 characters are kept whole; one more is cut and marked", (s200) => {
+    expect(sanitizeForLog(s200)).toBe(s200);
+    expect(sanitizeForLog(`${s200}z`)).toBe(`${s200}...`);
+  });
+
+  test.prop([fc.constantFrom("info" as const, "warn" as const, "error" as const), printable, fc.array(fc.oneof(printable, fc.integer()), { maxLength: 3 })], fcParams())(
+    "log.<level> writes one `[floor] message value...` line to console.<level>, values joined by one space",
+    (level, message, values) => {
+      const spy = vi.spyOn(console, level).mockImplementation(() => undefined);
+      try {
+        log[level](message, ...values);
+        expect(spy).toHaveBeenCalledTimes(1);
+        expect(spy).toHaveBeenCalledWith(`[floor] ${[message, ...values.map(String)].join(" ")}`);
+      } finally {
+        spy.mockRestore();
+      }
+    },
+  );
+});

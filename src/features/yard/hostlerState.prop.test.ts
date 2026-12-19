@@ -28,6 +28,37 @@ describe("hostler held move (properties)", () => {
     expect(store.getItem(HOSTLER_KEY)).toBeNull();
   });
 
+  // Near misses of a stored held move (another build, a hand edit): random JSON almost never produces them.
+  const BAD = fc.oneof(fc.constant(null), fc.boolean(), fc.constant([]), fc.constant({})); // never a string or a number
+  test.prop([held, fc.constantFrom("move", "move.moveId", "move.to", "move.to.code", "unit", "leaseDeadline"), BAD], fcParams())(
+    "a wrong move, id or destination loses the held move; a wrong unit or deadline only loses that field",
+    (h, field, bad) => {
+      const raw = JSON.parse(JSON.stringify({ ...h, unit: h.unit ?? "U1" })) as Record<string, Record<string, Record<string, unknown>>>;
+      const path = field.split(".");
+      if (path.length === 1) (raw as Record<string, unknown>)[field] = bad;
+      else if (path.length === 2) (raw[path[0] as string] as Record<string, unknown>)[path[1] as string] = bad;
+      else ((raw.move as Record<string, Record<string, unknown>>).to as Record<string, unknown>).code = bad;
+      const store = new MemoryStore();
+      store.setItem(HOSTLER_KEY, JSON.stringify(raw));
+      const back = loadHeld(store);
+      if (field.startsWith("move")) expect(back).toBeNull();
+      else {
+        expect(back?.move).toEqual(h.move);
+        expect(back?.unit).toBe(field === "unit" ? undefined : (h.unit ?? "U1"));
+        expect(back?.leaseDeadline).toBe(field === "leaseDeadline" ? null : h.leaseDeadline);
+      }
+    },
+  );
+
+  test.prop([held], fcParams())("saving null removes the stored move; saving a move stores exactly its JSON", (h) => {
+    const store = new MemoryStore();
+    saveHeld(store, h);
+    expect(store.getItem(HOSTLER_KEY)).toBe(JSON.stringify(h));
+    saveHeld(store, null);
+    expect(store.getItem(HOSTLER_KEY)).toBeNull();
+    expect(loadHeld(new MemoryStore())).toBeNull();
+  });
+
   test.prop([fc.oneof(fc.string({ unit: "binary", maxLength: 80 }), fc.jsonValue().map((j) => JSON.stringify(j)))], fcParams())("loadHeld on any stored text never throws; it is null or a move with an id and a destination", (raw) => {
     const store = new MemoryStore();
     store.setItem(HOSTLER_KEY, raw);
