@@ -35,6 +35,53 @@ the repo, the list is in "Mutation check" below).
 
 Also: `src/test/fastCheck.ts` (the `FC_RUNS` / `FC_SEED` helper), `src/test/code128Reference.ts` (fixed, see Findings).
 
+## Model-based coverage
+
+Wave 2 of the fleet standard (classes A-E, `fc.commands` for every stateful module, generator coverage). Every
+model-based test below runs a simplified model next to the real object, checks the return value of every command
+and the invariants after every step, includes the illegal operations (unknown key, unknown notice, a second
+detach...) with their documented answer (a no-op), and asserts in an `afterAll` that every command ran and every
+interesting state was reached across the run (`src/test/modelCoverage.ts`; `fc.statistics` only prints). The
+coverage check is skipped below 100 runs, so a `FC_SEED=... FC_RUNS=1` replay of one counterexample still works.
+All files match `.prop.test.`, so `npm run test:prop`, `prop-fuzz` (2000 runs) and the nightly (50000) run them.
+
+| Module | Class | Test | Commands (illegal ones in italics) | States the coverage check requires |
+|---|---|---|---|---|
+| `Outbox` (`src/lib/outbox.ts`) | A | `outbox.prop.test.ts` (wave 1, now with coverage) | put, update, retry, remove, another tab writes + refresh; *update / retry / remove of an unknown key* | same key replaced, dedupeId replaced in place, 3+ queued, marked stuck |
+| `CommandRunner` + `Outbox` + `Connectivity`: the outbox replay path | A | **`outboxReplay.model.prop.test.ts`** (new, `fc.scheduler()`) | submit (enqueue, dedupe by action + body), flush (one or two at once), two fresh taps at once, banner retry, banner discard, network ok/409/503/down, browser online/offline, reload; *retry / discard of an unknown key* | stuck, key reused, changed body re-keyed in place, stuck entry re-tapped, queued offline, older entry drained by a tap, tap held back by an older entry, stuck entry retried from the banner |
+| `CommandRunner` (concurrency, no-loss invariants) | A | `commands.prop.test.ts` (wave 1) | submit, flush, network, online, reload, two commands at once (incl. re-taps) | (invariant-only model, see Properties) |
+| `Connectivity` (`src/lib/connectivity.ts`) | A | **`connectivity.model.prop.test.ts`** | set browser flag directly or by window event, report reachable / unreachable, subscribe, unsubscribe, detach; *event after detach, unsubscribe twice, detach twice* | online flipped, browser offline, online but unreachable |
+| `createScanDeduper` (`src/lib/scan.ts`) | A | **`scanDeduper.model.prop.test.ts`** | scan (value, clock step 0..900 ms), reset; *reset with nothing scanned* | bounce dropped, same value after the window, last ms of the window |
+| `addSettledNotice` + dismiss (`SettledNotices` state) | A (reducer) | **`settledNotices.model.prop.test.ts`** | add, dismiss; *dismiss an unknown notice* | repeat counted, 3+ notices, dismissed |
+| `withTurnAway` + next truck (`GateScreen` state) | A (reducer) | **`turnAway.model.prop.test.ts`** | turned away (replayed or the form's truck), next truck; *a command without a plate* | plate turned away again, blocking stays after a replayed truck, several plates |
+| `stationState` (persisted station/held task), `hostlerState` (held move), `yardPrefs` (`loadYardPrefs`) | B/D | `stationState.prop.test.ts`, `hostlerState.prop.test.ts` | load of any stored text, save -> load round trip | n/a: no command sequence; the state lives in React (`StationProvider`, `useYardPrefs`), whose pure core is what is tested |
+| Paged reads (`getJson`, `listOpenReceipts`, yard `listAll`) | B | `reads.prop.test.ts` | n/a: a walker keeps no state between calls; pages concatenate, bound, failure | n/a |
+| GS1 / Code 128 / scan normalisation / problem / log / format / idempotency / migration / message tables / request builders / check-in rules / confirm plan / yard scan | B (and D for parsers) | see Properties | n/a | n/a |
+| `storage.ts` (`MemoryStore`, `defaultStore`), `receivingModes.ts`, API base constants, `pwa/register.ts`, `main.tsx`, React components | E | none (example tests for the components and the service worker) | wiring, constants or DOM | n/a |
+
+How the outbox replay model works: the model is a FIFO list of `{ action, variant, key, attempts, stuck }`, the key
+counter, the browser flag, the network mode and the attempt cap (1-3). For every command it predicts the outcome
+the screen gets, the exact requests that leave (Idempotency-Key and body, in order), the answers announced to
+`onSettled` (only replays, never the direct answer of a sequential tap), and the queue in memory and in the store.
+Every HTTP answer is a promise held by `fc.scheduler()` and released inside the command through `s.waitFor`, so
+the two-flushes and two-taps commands are tried under every interleaving fast-check picks. `fc.scheduledModelRun`
+was the first choice but deadlocks here: it runs each command as a scheduled task and the scheduler will not
+release the answers that task awaits; `fc.asyncModelRun` with `s.waitFor` per command gives the same exploration.
+
+The two-taps command is limited to two FRESH actions (neither queued). A concurrent re-tap of a queued or stuck
+action reads the queue while the other tap is still changing it, so its outcome depends on that timing, not on the
+model; `commands.prop.test.ts` keeps covering that case with its no-loss / no-duplicate invariants.
+
+Each new model was broken by hand and failed with a shrunk sequence, then reverted: flush replays a stuck entry
+(shrunk to 6 steps); a tap ignores an older entry that failed (5); stuck one attempt late (4); a 409 replay not
+announced (7); `remove` of an unknown key notifies (2); `retry` keeps the attempt count (`otherTab(put), retry`);
+`setBrowserOnline(true)` keeps "unreachable" (`reportUnreachable(), set(online)`); listeners notified without a
+change; detach leaves the offline listener (`detach(), event(offline)`); a repeat moves the notice to the end; ids
+from the list length (`add, add, dismiss(#0), add`); blocking not sticky; a plate listed twice; the dedupe window
+off by one (`scan(B,+0), scan(B,+9)` with a 9 ms window). Two hand mutations survived and are equivalent: the
+re-tap's `outbox.retry(key)` (the `put` right after it writes the same reset entry) and the deduper's reset
+clearing `lastValue` (with `lastAt = -Infinity` no scan is ever inside the window).
+
 ## Not covered, and why
 
 - React screens and components (`*.tsx`): the logic that matters was pulled into the pure modules above; DOM snapshots of random data are noise. The existing Testing Library tests stay.
@@ -62,6 +109,17 @@ Also: `src/test/fastCheck.ts` (the `FC_RUNS` / `FC_SEED` helper), `src/test/code
 5. `Outbox.update` / `retry` on a key that is not queued still rewrites the store and notifies subscribers (`remove` guards this). Harmless; noted because a failing quota write then throws for a no-op.
 6. Dedupe ids are built as `kind:idA:idB` (`receive-scan:<receiptId>:<scanId>`, `yard-check-in:<siteId>:<plate>`). If an id can contain `:`, two different actions can share a dedupeId and the second replaces or merges with the first. Ids today come from the services (ULID/UUID) and the client (UUID), none with `:`; a plate or site code typed by a clerk could. `sameBody` is also `JSON.stringify` equality, so the same body with its keys in another order counts as changed and mints a new key (the old entry is dropped; if its request had already been applied with the answer lost, both could apply). Builders emit keys in a fixed order, so this is latent.
 7. `GateScreen` calls `gateDoneMessage(kind, outcome.data)` on live answers with the same unchecked cast fixed in the replay path (finding 5); not changed here (component).
+8. **A tap's own answer is also announced as a replay** when another tap races it. Two taps on different actions
+   at once: the second tap drains the first one's entry (it is older) through the replay path, so the first answer
+   reaches the first screen as its direct result AND every `onSettled` listener as a replayed answer (a screen whose
+   listener claims that command can show it twice). Found by `outboxReplay.model.prop.test.ts` (the model allows it
+   for the two tapped keys only), pinned by an `it.fails` test there. A fix needs a decision on which path owns the
+   answer of a command that is being awaited by its tap.
+9. **The periodic flush runs while the browser says offline.** `submit` checks `isBrowserOnline()` before draining,
+   `flush()` (the 5 s timer in `start()`, the "Send now" button) does not: offline, every tick spends one attempt per
+   entry at the head of the queue, so after `maxAttempts` x `retryIntervalMs` (8 x 5 s = 40 s) without a network the
+   head entry turns stuck and waits for the operator although the device never had a chance to send it. The model
+   pins today's behaviour (flush offline counts an attempt); not changed, because the stuck banner timing is visible.
 
 ## Mutation check
 

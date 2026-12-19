@@ -1,0 +1,72 @@
+# Weekly full mutation run (StrykerJS, fleet standard section 4; see MUTATION.md). Re-tests every mutant
+# (--force) on develop and saves reports/stryker-incremental.json under the develop cache key, which the PR job
+# `mutation` in ci.yml restores as its incremental baseline. It never blocks a PR.
+name: Mutation weekly
+on:
+  schedule:
+    - cron: "0 4 * * 0" # Sundays 04:00 UTC
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  mutation:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    timeout-minutes: 180
+    steps:
+      # warehouse-floor-client depends on @warehouse/ui-kit via file:../warehouse-ui-kit (sibling checkout, as ci.yml).
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: develop
+          path: warehouse-floor-client
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: IQVO/warehouse-ui-kit
+          ref: develop
+          path: warehouse-ui-kit
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: warehouse-floor-client/package-lock.json
+      - run: npm ci && npm run build
+        working-directory: warehouse-ui-kit
+      - run: npm ci
+        working-directory: warehouse-floor-client
+      - name: Full mutation run (every mutant, no incremental reuse)
+        run: npx stryker run --force
+        working-directory: warehouse-floor-client
+      - name: Save the result as develop's incremental baseline
+        if: always()
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: warehouse-floor-client/reports/stryker-incremental.json
+          key: stryker-incremental-develop-${{ github.run_id }}
+      - name: Upload the mutation report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mutation-report
+          path: warehouse-floor-client/reports/mutation/
+          if-no-files-found: ignore
+      - name: Open or refresh the harness:red issue on a scheduled failure
+        if: failure() && github.event_name == 'schedule'
+        working-directory: warehouse-floor-client
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/harness/red_issue.py mutation "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+      - name: Close the harness:red issue when the scheduled run recovers
+        if: success() && github.event_name == 'schedule'
+        working-directory: warehouse-floor-client
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/harness/red_issue.py mutation --close

@@ -12,6 +12,7 @@
     "test": "vitest run --coverage",
     "test:watch": "vitest",
     "test:prop": "vitest run --testTimeout=0 .prop.test.",
+    "test:mutation": "stryker run",
     "stub-api": "node scripts/stub-api.mjs",
     "e2e:station": "node scripts/e2e-station-flow.mjs",
     "e2e:receiving": "node scripts/e2e-receiving-flow.mjs",
@@ -25,6 +26,8 @@
   },
   "devDependencies": {
     "@fast-check/vitest": "^0.6.2",
+    "@stryker-mutator/core": "^10.2.0",
+    "@stryker-mutator/vitest-runner": "^10.2.0",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.7",

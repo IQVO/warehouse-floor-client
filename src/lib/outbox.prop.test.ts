@@ -1,8 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { fc, test } from "@fast-check/vitest";
 import { Outbox, type OutboxEntry } from "./outbox";
 import { MemoryStore, type KeyValueStore } from "./storage";
 import { fcParams } from "../test/fastCheck";
+import { modelCoverage } from "../test/modelCoverage";
+
+const cov = modelCoverage();
 
 const STORAGE_KEY = "wfc.outbox.v1";
 
@@ -60,8 +63,11 @@ class PutCmd implements Cmd {
     r.outbox.put(this.entry);
     // Contract: replace the entry with the same key or dedupeId IN PLACE (queue position kept), else append.
     const at = m.entries.findIndex((e) => e.key === this.entry.key || (this.entry.dedupeId !== undefined && e.dedupeId === this.entry.dedupeId));
-    if (at >= 0) m.entries[at] = this.entry;
-    else m.entries.push(this.entry);
+    if (at >= 0) {
+      cov.note(m.entries[at]?.key === this.entry.key ? "state: same key replaced" : "state: dedupeId replaced in place");
+      m.entries[at] = this.entry;
+    } else m.entries.push(this.entry);
+    if (m.entries.length >= 3) cov.note("state: three or more queued");
   }
   toString = () => `put(${this.entry.key}${this.entry.dedupeId === undefined ? "" : `/${this.entry.dedupeId}`}, attempts=${this.entry.attempts})`;
 }
@@ -78,6 +84,8 @@ class UpdateCmd implements Cmd {
   check = () => true;
   run(m: Model, r: Real): void {
     const patch = this.stuck === undefined ? { attempts: this.attempts } : { attempts: this.attempts, stuck: this.stuck };
+    if (!m.entries.some((e) => e.key === this.key)) cov.note("illegal: update an unknown key");
+    if (this.stuck === true) cov.note("state: marked stuck");
     r.outbox.update(this.key, patch);
     m.entries = m.entries.map((e) => (e.key === this.key ? { ...e, ...patch } : e));
   }
@@ -91,6 +99,7 @@ class RetryCmd implements Cmd {
   }
   check = () => true;
   run(m: Model, r: Real): void {
+    if (!m.entries.some((e) => e.key === this.key)) cov.note("illegal: retry an unknown key");
     r.outbox.retry(this.key);
     m.entries = m.entries.map((e) => (e.key === this.key ? { ...e, attempts: 0, stuck: undefined } : e));
   }
@@ -105,6 +114,7 @@ class RemoveCmd implements Cmd {
   check = () => true;
   run(m: Model, r: Real): void {
     const had = m.entries.some((e) => e.key === this.key);
+    if (!had) cov.note("illegal: remove an unknown key");
     const before = r.emitted.n;
     r.outbox.remove(this.key);
     m.entries = m.entries.filter((e) => e.key !== this.key);
@@ -145,6 +155,7 @@ function checked(cmd: Cmd): Cmd {
   return {
     check: (m) => cmd.check(m),
     run: (m, r) => {
+      cov.note(`cmd: ${cmd.constructor.name}`);
       cmd.run(m, r);
       invariants(m, r);
     },
@@ -198,6 +209,14 @@ describe("Outbox (model-based)", () => {
       }),
       fcParams(),
     );
+  });
+
+  afterAll(() => {
+    cov.expectReached([
+      "cmd: PutCmd", "cmd: UpdateCmd", "cmd: RetryCmd", "cmd: RemoveCmd", "cmd: OtherTabCmd",
+      "state: same key replaced", "state: dedupeId replaced in place", "state: three or more queued", "state: marked stuck",
+      "illegal: update an unknown key", "illegal: retry an unknown key", "illegal: remove an unknown key",
+    ]);
   });
 });
 

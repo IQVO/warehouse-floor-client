@@ -17,3 +17,7 @@ coverage
 *.swp
 .claude/settings.local.json
 __pycache__/
+
+# StrykerJS (mutation testing, see MUTATION.md)
+reports/
+.stryker-tmp/

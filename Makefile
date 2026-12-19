@@ -1,7 +1,7 @@
 # Makefile for warehouse-floor-client: thin wrappers over npm so `make check` works in every fleet repo.
-.PHONY: help install lint typecheck test prop build docs check check-all check-fast guide-lint harness-test dev stub-api e2e image
+.PHONY: help install lint typecheck test prop mutation build docs check check-all check-fast guide-lint harness-test dev stub-api e2e image
 help:
-	@echo "targets: install lint typecheck test prop build docs check check-all check-fast guide-lint harness-test dev stub-api e2e image"
+	@echo "targets: install lint typecheck test prop mutation build docs check check-all check-fast guide-lint harness-test dev stub-api e2e image"
 install:
 	npm ci
 lint:
@@ -13,6 +13,9 @@ test:
 # Property-based tests only (fast-check), 2000 runs each; FC_RUNS=50000 make prop is the nightly size. See PBT.md.
 prop:
 	FC_RUNS=$${FC_RUNS:-2000} npm run test:prop
+# Mutation testing (StrykerJS), incremental against reports/stryker-incremental.json. See MUTATION.md.
+mutation:
+	npm run test:mutation
 build:
 	npm run build
 # Docusaurus site in docs/ (the CI `docs` job runs the same three steps).
