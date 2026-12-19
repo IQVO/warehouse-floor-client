@@ -11,7 +11,7 @@
 npm run test:mutation          # = make mutation: incremental run against reports/stryker-incremental.json
 npx stryker run --force        # every mutant again (what the weekly job does)
 npx stryker run --mutate src/lib/log.ts --incrementalFile reports/probe.json   # one file, own baseline
-STRYKER_SHARD=lib npx stryker run stryker.shard.config.mjs                   # one CI shard (runner|outbox|lib|api|ui)
+STRYKER_SHARD=lib npx stryker run stryker.shard.config.mjs                   # one CI shard (runner|outbox|lib|api|ui|scripts)
 ```
 
 The HTML report lands in `reports/mutation/mutation.html` (the JSON next to it); `reports/` is gitignored. A full
@@ -19,7 +19,7 @@ run takes about 50 minutes on a GitHub runner and well over an hour on a busy la
 retests mutants in changed code or covered by changed tests.
 
 What is mutated: every `src/**/*.ts` that is not a test, `src/test/**` (test support), a `.d.ts` or `types.ts`, and
-`scripts/lib/*.mjs` (the built-output contract of `scripts/check-pwa.mjs`, `ui` shard). Measured on its own
+`scripts/lib/*.mjs` (the built-output contract of `scripts/check-pwa.mjs`, shard `scripts`). Measured on its own
 (`npx stryker run --mutate scripts/lib/pwaContract.mjs`): 583 mutants, 88.54 after the first round of tests, 94.18 after the
 second (534 killed, 29 survived, 4 no coverage). The survivors are optional chaining on values the fixture always has, the
 string literals of the paths probed offline (`/`, `/task`... answer the same page), error texts of the fake worker scope, and
@@ -33,8 +33,8 @@ and they were 12% of the mutants for 55% of the time.
 
 | Where | What | Gate |
 |---|---|---|
-| `ci.yml` job `mutation-shard` (matrix `runner`, `outbox`, `lib`, `api`, `ui`), every pull request | `npx stryker run stryker.shard.config.mjs --incremental`, restoring `reports/stryker-incremental.json` from this branch's cache, else develop's | none per shard (`break: null`), 30-minute timeout each |
-| `ci.yml` job `mutation`, after the shards | `node scripts/mutation-score.mjs` over the five JSON reports | total score below `thresholds.break` fails |
+| `ci.yml` job `mutation-shard` (matrix `runner`, `outbox`, `lib`, `api`, `ui`, `scripts`), every pull request | `npx stryker run stryker.shard.config.mjs --incremental`, restoring `reports/stryker-incremental.json` from this branch's cache, else develop's | none per shard (`break: null`), 30-minute timeout each |
+| `ci.yml` job `mutation`, after the shards | `node scripts/mutation-score.mjs` over the six JSON reports | total score below `thresholds.break` fails |
 | `mutation-weekly.yml`, Sundays 04:00 UTC and on demand | `npx stryker run --force` on develop, saves the result as the develop cache key | `thresholds.break`; a scheduled failure opens the `harness:red` issue |
 
 The shards exist because a full run does not fit the 30-minute budget on one runner. They are balanced by the

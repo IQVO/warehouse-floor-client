@@ -36,7 +36,7 @@ All jobs below are in `.github/workflows/ci.yml` (PR and push to develop/main) u
 | `a11y` | `npm run test:a11y`: axe-core over every screen state, every control named, touch targets >= 44px (`src/a11y`, oracle `src/test/a11y.ts`) | yes |
 | `api-contract` | `npm run test:contract` with the producers' `develop` (`apis/openapi.yaml`) checked out beside the repo and `FLOOR_CONTRACT_REQUIRED=1`: every request the client sends against fulfillment-execution, inbound-receiving and yard-management | yes |
 | `prop-fuzz` | `npm run test:prop` at `FC_RUNS=2000` (property and model-based tests, `PBT.md`); nightly at 50000 in `fuzz-nightly.yml` | yes (nightly: opens the `harness:red` issue) |
-| `mutation-shard` x5, `mutation` | StrykerJS in five shards, total score against `thresholds.break` (`MUTATION.md`); `scripts/lib/*.mjs` is in the `ui` shard; weekly full run in `mutation-weekly.yml` | yes |
+| `mutation-shard` x6, `mutation` | StrykerJS in six shards, total score against `thresholds.break` (`MUTATION.md`); `scripts/lib/*.mjs` is the `scripts` shard; weekly full run in `mutation-weekly.yml` | yes |
 | `typecheck` | `npm run typecheck` (`tsc -b --noEmit`) | yes |
 | `build` | `npm run build` (`tsc -b && vite build`, stamps the precache list), then `npm run check:dist` (`scripts/check-pwa.mjs`: manifest, precache list = every built file, offline fallback, bundle budget) | yes |
 | `docs` | Docusaurus site under `docs/`: typecheck + build | yes |

@@ -304,7 +304,7 @@ to `develop` and `main`.
 | `a11y` | same setup; `npm run test:a11y` |
 | `api-contract` | same setup, plus `fulfillment-execution`, `inbound-receiving` and `yard-management` (`develop`, only `apis/`) checked out beside this repo; `npm run test:contract` with `FLOOR_CONTRACT_REQUIRED=1` |
 | `prop-fuzz` | same setup; `npm run test:prop` at `FC_RUNS=2000` |
-| `mutation-shard` x5, `mutation` | StrykerJS in five shards, then the total score against `thresholds.break` (`MUTATION.md`) |
+| `mutation-shard` x6, `mutation` | StrykerJS in six shards, then the total score against `thresholds.break` (`MUTATION.md`) |
 | `build` | same setup; `npm run build`, then `npm run check:dist` |
 | `docs` | Node 20, working directory `docs/`: `npm ci`, `npm run typecheck`, `npm run build` (cache `docs/package-lock.json`) |
 
