@@ -60,7 +60,7 @@ export function ReceivingListScreen() {
           <ul className="floor-steps">
             {open.map((r) => (
               <li key={r.receiptId}>
-                <Link to={`/receiving/${encodeURIComponent(r.receiptId)}`}>{r.receiptId}</Link> &mdash; delivery notice {r.asnNumber}
+                <Link className="floor-link" to={`/receiving/${encodeURIComponent(r.receiptId)}`}>{r.receiptId}</Link> &mdash; delivery notice {r.asnNumber}
                 {r.doorCode ? `, door ${r.doorCode}` : ""}
               </li>
             ))}

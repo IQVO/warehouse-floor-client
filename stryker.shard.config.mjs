@@ -1,8 +1,8 @@
 // One shard of the PR mutation run (ci.yml `mutation-shard` matrix): the full run (stryker.config.json) takes
-// about 50 minutes on a GitHub runner the first time, five shards fit the 30-minute budget. Each shard mutates
+// about 50 minutes on a GitHub runner the first time, six shards fit the 30-minute budget. Each shard mutates
 // its own part of src/ with the settings of stryker.config.json; `scripts/mutation-score.mjs` (job `mutation`)
 // adds the shards' reports up and applies thresholds.break to the TOTAL score, so a shard never fails on its own.
-// Usage: STRYKER_SHARD=runner|outbox|lib|api|ui npx stryker run stryker.shard.config.mjs --incremental
+// Usage: STRYKER_SHARD=runner|outbox|lib|api|ui|scripts npx stryker run stryker.shard.config.mjs --incremental
 import base from "./stryker.config.json" with { type: "json" };
 
 const exclusions = base.mutate.filter((p) => p.startsWith("!"));
@@ -16,6 +16,8 @@ const SHARDS = {
   api: ["src/api/**/*.ts"],
   // Everything else, so a new folder under src/ is never left out of the gate.
   ui: ["src/**/*.ts", "!src/lib/**", "!src/api/**"],
+  // The built-output contract (scripts/check-pwa.mjs): its own shard, so the `ui` shard stays inside its 30 minutes.
+  scripts: ["scripts/lib/**/*.mjs"],
 };
 
 const shard = process.env.STRYKER_SHARD ?? "";

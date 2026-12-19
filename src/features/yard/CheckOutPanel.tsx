@@ -120,7 +120,7 @@ export function CheckOutPanel({
               const blocker = releaseBlocker(t);
               return (
                 <li key={t.trailerId}>
-                  <label>
+                  <label className="floor-choice">
                     <input
                       type="checkbox"
                       checked={out.has(t.trailerId)}
