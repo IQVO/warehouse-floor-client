@@ -11,8 +11,9 @@ vitest, one hand-run browser flow per slice against an in-memory stub, and CI
 gates for lint, file length, the agent guides, types, build and this
 documentation site. `npm test` runs with coverage and fails under the
 thresholds in `vitest.config.ts` (statements 90, branches 83, functions 91,
-lines 94). There are no contract or fitness jobs in this repo (the `prop-fuzz` job runs the property and model-based tests, and
-the `mutation` job runs StrykerJS on every pull request, see below), and the browser flows are not part of CI.
+lines 94). Beside them the repo has an accessibility job (`a11y`), an API-contract job (`api-contract`), a check of the built
+output inside `build`, a `prop-fuzz` job for the property and model-based tests and a `mutation` job that runs StrykerJS on every
+pull request (see below). The browser flows are not part of CI.
 
 ## The pyramid as it is
 
@@ -21,7 +22,10 @@ the `mutation` job runs StrykerJS on every pull request, see below), and the bro
 | Unit (pure logic, no React) | vitest, jsdom | `src/lib/*.test.ts`, `src/lib/gs1/gs1.test.ts`, `src/lib/barcode/barcode.test.ts`, `src/api/problemMessages.test.ts`, `src/api/yardManagement.test.ts`, `src/features/task/confirmPlan.test.ts`, `src/features/yard/checkInRules.test.ts`, `yardFormat.test.ts`, `yardScan.test.ts`, `src/pwa/register.test.ts` | yes (`test`) |
 | Property-based (outbox, runner, scans, barcodes, parsers, mappers) | fast-check + `@fast-check/vitest`, jsdom | `src/**/*.prop.test.ts` (20 files, listed in `PBT.md`) | yes: inside `test` at 200 runs per property, and `prop-fuzz` at 2000 (`npm run test:prop`, or `make prop`); nightly at 50000 (`fuzz-nightly.yml`) |
 | Model-based (outbox replay, runner, connectivity, scan deduper, notice and turn-away state) | fast-check `fc.commands` + `fc.modelRun` / `fc.asyncModelRun` with `fc.scheduler()` | `src/**/*.model.prop.test.ts`, plus the models in `outbox.prop.test.ts` and `commands.prop.test.ts` ("Model-based coverage" in `PBT.md`) | yes, with the property tests |
-| Mutation | StrykerJS + `@stryker-mutator/vitest-runner`, every `src/**/*.ts` that is not a test | `stryker.config.json`, `MUTATION.md` | yes: `mutation` on every pull request (incremental, fails under `thresholds.break`); a full run weekly (`mutation-weekly.yml`) |
+| Mutation | StrykerJS + `@stryker-mutator/vitest-runner`, every `src/**/*.ts` that is not a test, and `scripts/lib/*.mjs` (the built-output contract) | `stryker.config.json`, `MUTATION.md` | yes: `mutation` on every pull request (incremental, fails under `thresholds.break`); a full run weekly (`mutation-weekly.yml`) |
+| Accessibility | axe-core (WCAG 2.x A/AA + best practice) over every screen in each reachable state, plus two floor rules: every control has an accessible name, every touch target is at least 44px | `src/a11y/*.a11y.test.tsx` (oracle `src/test/a11y.ts`) | yes: `a11y` (and inside `test`) |
+| Built-output contract + bundle budget | `scripts/check-pwa.mjs` over `dist/`: manifest, `index.html`, stamped service worker, offline fallback, size budget | `scripts/lib/pwaContract.mjs`, `scripts/bundle-budget.json`, pinned by `src/pwa/contract.test.ts` | yes: inside `build` (`npm run check:dist`) |
+| API contract | every request the client sends, judged against the producers' OpenAPI documents (`ajv` + `yaml`) | `src/api/contract.test.ts`, oracle `src/test/openapi.ts`, `src/api/openapiOracle.test.ts` | yes: `api-contract` (the producers' `develop` checked out beside this repo) |
 | Service worker | vitest, evaluating `public/sw.js` in a `node:vm` sandbox with a fake worker scope and Cache API | `src/pwa/sw.test.ts` | yes (`test`) |
 | Component / screen | vitest + Testing Library + user-event | `src/components/ScanInput.test.tsx`, `src/components/StuckOutboxBanner.test.tsx`, `src/features/station/StationScreen.test.tsx`, `src/features/task/TaskScreen.test.tsx`, `src/features/task/PickScan.test.tsx`, `src/features/receiving/ReceivingScreen.test.tsx`, `src/features/yard/GateScreen.test.tsx`, `HostlerScreen.test.tsx`, `DockScreen.test.tsx`, `src/app/SettledNotices.test.tsx` | yes (`test`) |
 | Stub over HTTP | vitest spawning `scripts/stub-api.mjs` on a free port | `src/test/stubApi.test.ts` | yes (`test`) |
@@ -75,6 +79,9 @@ and clears `localStorage`.
 |---|---|---|
 | Idempotency-Key | `src/lib/lib.test.ts` | one key per action; reuse on replay, reload and identical re-tap; new key when the body changes; persisted before the request; FIFO replay stops at the first stuck command; `429/502/503/504` retried, other statuses final |
 | Offline shell | `src/pwa/sw.test.ts` | non-GET, `/api/` and cross-origin requests are not intercepted; shell files are cache-first; navigations are network-first with the cached `index.html` as fallback; old `floor-shell-*` caches are deleted on activate |
+| Built output | `src/pwa/contract.test.ts` | each manifest, index, precache, offline and budget rule of `scripts/check-pwa.mjs` fails on its own broken fixture and passes on the one the real build plugin stamps |
+| API contract | `src/api/contract.test.ts`, `openapiOracle.test.ts` | every command, read, form-built body and value list is accepted by the producer's OpenAPI; the oracle refuses an unknown route, method, query parameter, field, enum value, missing or malformed header |
+| Accessibility | `src/a11y/*.a11y.test.tsx`, `oracle.a11y.test.tsx` | no axe violation, a name on every control, 44px touch targets, in every screen state; the oracle reports each known-bad fragment |
 | Service worker registration | `src/pwa/register.test.ts` | registered only when enabled and supported; failure is logged, not thrown |
 | Operator messages | `src/api/problemMessages.test.ts` | known codes map to what-and-what-to-do text; a gateway HTML `404` is a setup problem and a `5xx` "not answering"; an unknown code falls back to the service's own title; a queued action says it need not be repeated |
 | Scan input | `src/components/ScanInput.test.tsx`, `src/lib/scan.test.ts` | focus on mount and when dropped on nothing, never stolen from another field; Enter-terminated scans; bounced trigger is one scan; control characters stripped; "Type instead" fallback |
@@ -100,17 +107,127 @@ and clears `localStorage`.
 - Lease tests use fake timers.
 - The service worker is tested by evaluating `public/sw.js` in a sandbox.
 
+## Accessibility (axe + the floor rules)
+
+`src/a11y/*.a11y.test.tsx` renders every screen in each state an operator can reach and runs `expectFloorAccessible` on it
+(`src/test/a11y.ts`). The states: station (not registered, badge scan, checked in, register-again open, refusal, nothing
+waiting, unreachable), task (none, PICK before and after the right scan, wrong scan, expired lease, RELOCATE, REPLENISH with
+its refusal, BREAK_CASE, PACK, completion saved offline), the chrome (offline, saved and stuck actions, sending, not
+found), receiving (list, empty, error, scan, cases and items modes, audit panel, refused scan, label with its barcode,
+closing and closed, unknown receipt) and the yard (gate check-in form, result, refusal, turned away, reject, check-out,
+hostler idle / claimed / other place / run-out lease, dock lists, hold, arrivals, errors). Three oracles per state:
+
+1. **axe-core** over the WCAG 2.x A/AA and best-practice rule tags, with `color-contrast` and `region` off: jsdom has no
+   layout, so contrast is pinned where it is decidable, on the kit's design tokens (`src/tokens/tokens.test.ts` in
+   `warehouse-ui-kit`), and `region` is a page rule. The oracle is checked against known-bad fragments
+   (`oracle.a11y.test.tsx`).
+2. **Every interactive element has an accessible name** (`unnamedInteractive`): each `a[href]`, `button`, `input`,
+   `select`, `textarea`, `summary`, `[role=button]`... shown on the screen must pass one of axe's naming rules, and an
+   element no naming rule judged is itself a failure (a control the test cannot vouch for). Closed `<details>`, `hidden`
+   and `display:none` content is not on the screen and not counted.
+3. **Touch targets of at least 44px** (`smallTouchTargets`, `MIN_TOUCH_PX`): `floor.css` and the kit's `ui-kit.css` are
+   loaded into jsdom, the size is the computed `min-height` / `height` (`rem` and `var(--wh-...)` design tokens are
+   resolved from the kit's tokens), and a control with no declared height fails, because a size nobody states is not a
+   size anyone can promise. A tick box or radio is judged through its `<label>`. The one exemption is the kit's "Skip to
+   content" link (`a.wh-shell__skip`), off screen until a keyboard user focuses it. `floor.css` promises 56px (72px for
+   the primary action); the test fails under 44px, so the headroom is not the test's business.
+
+What it cannot see: real layout and rendered size (a control a parent clips or `transform`s smaller), colour contrast,
+focus order on a device. Those stay with the browser flows by hand.
+
+Found and fixed by this layer: the receipt links of `/receiving` (a bare `<a>`, text height), the "Take out ..." tick
+boxes of the gate check-out and the spot/door radios of a move completion (13px browser defaults). They are now
+`.floor-link` and `.floor-choice` in `floor.css`. When a new screen state needs a case, add it to the file of its slice;
+never loosen an oracle to make a state pass.
+
+## Built output: PWA contract and bundle budget
+
+`npm run check:dist` (`scripts/check-pwa.mjs`, run in the `build` job after `npm run build` and by `make check`) judges
+`dist/`, the artifact that ships, not the sources. The rules live in `scripts/lib/pwaContract.mjs` and are pinned by
+`src/pwa/contract.test.ts`, which stamps a small `dist/` with the real `build/precacheManifest.ts` and breaks one rule at a
+time:
+
+- **Manifest**: `name`, `short_name` (at most 12 characters), `start_url` (absolute, inside `scope`), `display`
+  (`standalone`, `fullscreen` or `minimal-ui`), `theme_color` and `background_color` (hex), and a 192x192 and a 512x512
+  icon, each with a `maskable` purpose, existing in `dist/`, a real PNG of the size it claims.
+- **`index.html`** links the manifest (a file that exists), carries a `theme-color` equal to the manifest's, a viewport,
+  `<html lang>`, a title and `<div id="root">`.
+- **Service worker precache list** is exactly the shell: every file of `dist/` but `sw.js` (so no hashed asset is
+  missing, and everything `index.html` loads is in it), no entry that is not in `dist/` (a stale entry makes
+  `cache.addAll` fail, and then no worker ever activates), no duplicate, no `/api/` path. `CACHE_VERSION` equals the
+  content hash the plugin computes, so changed bytes cannot keep an old cache name. No placeholder is left unstamped.
+- **Offline fallback**, by running the built `sw.js` against a fake Cache API filled from `dist/`: install caches the
+  list; with the network down every navigation (`/`, `/task`, `/receiving/<id>`, `/yard/gate`) answers the cached
+  `index.html` and a hashed asset comes from the cache; a second worker loaded with a poisoned list proves it still
+  never touches a GET under `/api/`, a command (any non-GET) or a cross-origin request.
+- **Budget** (`scripts/bundle-budget.json`, measured 2026-12-19, about 10-20% headroom): JavaScript gzip, the largest
+  JavaScript file, CSS gzip, the whole shell gzip and raw, number of files, and no source maps. The worker downloads the
+  whole shell on install, over warehouse Wi-Fi: raise a limit in the PR that grows the bundle and say why.
+
+## API contract
+
+`src/api/contract.test.ts` judges every request the client can send against the producers' `apis/openapi.yaml`
+(`src/test/openapi.ts`): the route (method and path template, a literal segment winning over `{param}`), every query
+parameter declared and inside its bounds (`limit` 1-500), the JSON body against the request schema (unknown fields are
+refused where the spec closes the object, as inbound-receiving does), a body exactly when the operation has one, and every
+required header with a value that fits its schema, namely the `Idempotency-Key` the runner really mints (1-128 printable
+ASCII). It drives every command builder and variant (each claimable task type, each rejection reason and load state, pick
+scans of one each and of twelve cases, completions with and without confirmation), every read (including the cursor of the
+paged lists), the bodies the forms build (`buildCheckIn` over every purpose, trailer kind, load state and seal class;
+`buildReject`; `buildScanRequest` per mode) and the value lists the client offers against the spec's enums (and that
+`BREAK_CASE` is the one task type `AnyTaskType` does not list).
+
+Where the specs come from: `FLOOR_SPEC_DIR`, default the parent directory of this repo, laid out as
+`<dir>/<service>/apis/openapi.yaml`. CI (`api-contract`) checks the three producers' `develop` out beside this repo and
+sets `FLOOR_CONTRACT_REQUIRED=1`, so a missing spec is a failure there; anywhere else (`npm test`, the kit's `consumers`
+job) the cases skip and `openapiOracle.test.ts` still proves the oracle can say no. Red means a producer changed what it
+accepts or the client drifted: this client is the Conformist, so fix the client, or open the producer PR first.
+
+This is the contract, not the behaviour: whether a service honours the key on a route is the service's (see `PBT.md`
+Observation 1, kept as an `it.fails` pin; the spec says the key is required on every POST).
+
+## Consumer contract with `warehouse-ui-kit`
+
+This client depends on the kit through `file:../warehouse-ui-kit`. The kit's own `consumers` job builds the kit from a PR,
+then type-checks, tests (`npx vitest run`, so every test above, including the accessibility cases that load the kit's CSS)
+and builds this repo's `develop` against it. Nothing is duplicated here: a kit change that breaks a type, a screen or a
+touch target of this client goes red in the kit's PR. The `lint`, `test`, `typecheck`, `build`, `a11y` and `api-contract`
+jobs here build the kit's `develop` the same way.
+
+## Mutation check of the new layers
+
+Each layer was broken on purpose and went red; the break was reverted with `git checkout`.
+
+- **Accessibility**: `.floor-btn` 56px -> 40px (16 of 20 station/task states fail), `.floor-input` -> 30px, the scan label
+  unbound from its input, the offline banner's "Retry now" emptied, an unlabelled input added to the receipt list,
+  `.floor-choice` -> 30px, and the three bugs above put back one by one (each fails exactly its screens). The oracle itself:
+  `MIN_TOUCH_PX` 44 -> 30, the skip-link exemption widened to any link, closed `<details>` counted, the "not judged"
+  branch removed, `rem` read as `px`, axe results dropped: each fails `oracle.a11y.test.tsx`.
+- **Built output**: on the real build, the plugin leaving hashed assets out of the list (6 problems), icons losing
+  `maskable`, a long `short_name`, a budget under the real size, the worker serving a listed `/api/` path, the offline
+  fallback pointing at an uncached page, `index.html` losing its manifest link or disagreeing on `theme-color`, a source
+  map emitted: `npm run check:dist` exits 1 each time with the rule named. StrykerJS over `scripts/lib/pwaContract.mjs`:
+  94.18 (see `MUTATION.md`).
+- **API contract**: the client's `check-ins` path misspelt, `closures`/`check-outs` misspelt, an extra field in the
+  inbound-receiving scan body, `occupantId` or `siteId` dropped from a body, `taskType` renamed, the `Idempotency-Key`
+  header dropped, a key longer than 128 characters, page sizes 501, an undeclared list filter, a rejection reason the
+  spec does not have: each fails `contract.test.ts`. One mutant survives by design: an extra field in the
+  fulfillment-execution `check-ins` body, because that schema is open (`PBT.md`, Observation 11).
+
 ## Make targets and npm scripts
 
 | Command | What |
 |---|---|
-| `make check` | `lint typecheck test build docs`: what CI runs (also `check-all`) |
+| `make check` | `lint typecheck test build check-dist docs`: what CI runs (also `check-all`) |
 | `make check-fast` | `lint typecheck` only |
 | `make lint` / `npm run lint` | `oxlint` |
 | `make typecheck` / `npm run typecheck` | `tsc -b --noEmit` over the app, node and test projects |
 | `make test` / `npm test` | `vitest run --coverage`, failing under the thresholds of `vitest.config.ts` |
 | `npm run test:watch` | `vitest` in watch mode |
+| `make a11y` / `npm run test:a11y` | the accessibility tests only (`src/a11y`) |
+| `make contract` / `npm run test:contract` | the API contract; needs the three producers beside this repo or `FLOOR_SPEC_DIR=<dir>`, and sets `FLOOR_CONTRACT_REQUIRED=1` |
 | `make build` / `npm run build` | `tsc -b && vite build` and the precache stamp |
+| `make check-dist` / `npm run check:dist` | the built-output contract and bundle budget over `dist/` (run `make build` first) |
 | `make docs` | in `docs/`: `npm ci`, `npm run typecheck`, `npm run build` |
 | `make e2e` | `npm run e2e:station`, `npm run e2e:receiving`, then `npm run e2e:yard` |
 | `make stub-api` / `npm run stub-api` | the in-memory API on `:8787` |
@@ -184,7 +301,11 @@ to `develop` and `main`.
 | `guide-lint` | `python3 scripts/harness/guide_lint.py`, `repo_lint.py`, `test_hook.py`, `test_red_issue.py`, `test_repo_lint.py` |
 | `test` | same setup as `lint`; `npm test` (with the coverage thresholds) |
 | `typecheck` | same setup; `npm run typecheck` |
-| `build` | same setup; `npm run build` |
+| `a11y` | same setup; `npm run test:a11y` |
+| `api-contract` | same setup, plus `fulfillment-execution`, `inbound-receiving` and `yard-management` (`develop`, only `apis/`) checked out beside this repo; `npm run test:contract` with `FLOOR_CONTRACT_REQUIRED=1` |
+| `prop-fuzz` | same setup; `npm run test:prop` at `FC_RUNS=2000` |
+| `mutation-shard` x6, `mutation` | StrykerJS in six shards, then the total score against `thresholds.break` (`MUTATION.md`) |
+| `build` | same setup; `npm run build`, then `npm run check:dist` |
 | `docs` | Node 20, working directory `docs/`: `npm ci`, `npm run typecheck`, `npm run build` (cache `docs/package-lock.json`) |
 
 Other workflows:
@@ -195,7 +316,7 @@ Other workflows:
 | `docs.yml` | builds the site on pull requests touching `docs/**` or `apis/**`; deploys to GitHub Pages on push to `main` |
 
 The job names `lint`, `test`, `typecheck`, `build` and `docs` are the
-branch-protection contract; do not rename them. The console's `trivy-fs-scan`,
+branch-protection contract; do not rename them (`a11y`, `api-contract`, `prop-fuzz` and `mutation` are additional). The console's `trivy-fs-scan`,
 Helm and publish jobs are not replicated: there is no chart and no registry
 publish in this repo.
 

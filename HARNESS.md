@@ -4,10 +4,8 @@ What agent harness this repo has, what each piece runs, and when. Model (from
 `warehouse-harness-template`, after Böckeler, "Harness engineering for coding agent users"):
 **guides** steer an agent before it acts (feedforward), **sensors** report after it acts (feedback);
 each is **computational** (deterministic) or **inferential** (LLM). This is the scan-first PWA for the
-floor, not a Go bounded context: there is no coverage gate, arch-test, bdd, api-lint,
-docs-api-drift, helm chart or image scan here. Property and model-based tests (`make prop`, CI `prop-fuzz`) and
-StrykerJS mutation testing (`make mutation`, CI `mutation` on every PR, `mutation-weekly.yml`; `MUTATION.md`) do run.
-Only what is listed below exists.
+floor, not a Go bounded context: there is no arch-test, bdd, api-lint,
+docs-api-drift, helm chart or image scan here. Only what is listed below exists.
 
 harness-template: v4
 
@@ -34,16 +32,22 @@ All jobs below are in `.github/workflows/ci.yml` (PR and push to develop/main) u
 | `lint` | `npm run lint` (oxlint) | yes |
 | `file-length` | oxlint with `.oxlintrc.file-length.json` on the TypeScript files a PR into develop touches (plus a self-test); full-tree backlog report otherwise | yes (backlog report is informational) |
 | `guide-lint` | `guide_lint.py` (skills load, cited paths and `make` targets exist, context budget), `repo_lint.py` (workflow paths, `needs:`, Dependabot, stale owner, placeholders), `test_hook.py`, `test_red_issue.py`, `test_repo_lint.py` | yes |
-| `test` | `npm test` (vitest with coverage, jsdom + Testing Library; includes `src/pwa/sw.test.ts`) | yes |
+| `test` | `npm test` (vitest with coverage, jsdom + Testing Library; includes `src/pwa/sw.test.ts`, the accessibility and API-contract files) | yes |
+| `a11y` | `npm run test:a11y`: axe-core over every screen state, every control named, touch targets >= 44px (`src/a11y`, oracle `src/test/a11y.ts`) | yes |
+| `api-contract` | `npm run test:contract` with the producers' `develop` (`apis/openapi.yaml`) checked out beside the repo and `FLOOR_CONTRACT_REQUIRED=1`: every request the client sends against fulfillment-execution, inbound-receiving and yard-management | yes |
+| `prop-fuzz` | `npm run test:prop` at `FC_RUNS=2000` (property and model-based tests, `PBT.md`); nightly at 50000 in `fuzz-nightly.yml` | yes (nightly: opens the `harness:red` issue) |
+| `mutation-shard` x6, `mutation` | StrykerJS in six shards, total score against `thresholds.break` (`MUTATION.md`); `scripts/lib/*.mjs` is the `scripts` shard; weekly full run in `mutation-weekly.yml` | yes |
 | `typecheck` | `npm run typecheck` (`tsc -b --noEmit`) | yes |
-| `build` | `npm run build` (`tsc -b && vite build`, stamps the precache list) | yes |
+| `build` | `npm run build` (`tsc -b && vite build`, stamps the precache list), then `npm run check:dist` (`scripts/check-pwa.mjs`: manifest, precache list = every built file, offline fallback, bundle budget) | yes |
 | `docs` | Docusaurus site under `docs/`: typecheck + build | yes |
 | Docs site build/deploy | `.github/workflows/docs.yml` | PRs touching `docs/**`; deploy on main |
 | CodeQL | `.github/workflows/codeql.yml` | yes |
+| Kit consumer contract | the kit's `consumers` job builds `warehouse-ui-kit` from a PR and runs this repo's typecheck, `vitest run` and build against it (it lives in the kit's `ci.yml`; nothing is duplicated here) | yes, in the kit's PR |
 | Browser flows | `make e2e` (station, receiving, yard in headless Chromium) | local only, by hand |
 
 Local gates: `make check-fast` (lint + typecheck; the agent Stop hook runs it), `make check` /
-`make check-all` (lint, typecheck, test, build, docs), `make guide-lint`, `make harness-test`.
+`make check-all` (lint, typecheck, test, build, check-dist, docs), `make a11y`, `make contract`, `make check-dist`,
+`make guide-lint`, `make harness-test`.
 
 ## Agent runtime harness
 
