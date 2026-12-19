@@ -300,6 +300,8 @@ jobs:
       - guide-lint
       - test
       - prop-fuzz
+      - mutation-shard
+      - mutation
       - typecheck
       - build
       - docs
