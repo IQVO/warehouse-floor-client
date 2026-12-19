@@ -4,8 +4,10 @@ What agent harness this repo has, what each piece runs, and when. Model (from
 `warehouse-harness-template`, after Böckeler, "Harness engineering for coding agent users"):
 **guides** steer an agent before it acts (feedforward), **sensors** report after it acts (feedback);
 each is **computational** (deterministic) or **inferential** (LLM). This is the scan-first PWA for the
-floor, not a Go bounded context: there is no coverage gate, arch-test, bdd, mutation, api-lint,
-docs-api-drift, helm chart or image scan here. Only what is listed below exists.
+floor, not a Go bounded context: there is no coverage gate, arch-test, bdd, api-lint,
+docs-api-drift, helm chart or image scan here. Property and model-based tests (`make prop`, CI `prop-fuzz`) and
+StrykerJS mutation testing (`make mutation`, CI `mutation` on every PR, `mutation-weekly.yml`; `MUTATION.md`) do run.
+Only what is listed below exists.
 
 harness-template: v4
 
