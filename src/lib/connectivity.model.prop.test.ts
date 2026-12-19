@@ -14,8 +14,8 @@ import { modelCoverage } from "../test/modelCoverage";
 interface Model {
   browser: boolean;
   reachable: boolean;
-  /** Notifications each listener should have heard so far (undefined: unsubscribed). */
-  heard: (number | undefined)[];
+  /** Notifications each listener should have heard so far; an unsubscribed one stays frozen at its count. */
+  heard: { n: number; live: boolean }[];
   attached: boolean;
 }
 interface Real {
@@ -36,7 +36,7 @@ function change(m: Model, apply: () => void): void {
   apply();
   if (online(m) !== before) {
     cov.note("state: online flipped");
-    m.heard = m.heard.map((n) => (n === undefined ? n : n + 1));
+    m.heard = m.heard.map((h) => (h.live ? { n: h.n + 1, live: true } : h));
   }
   if (!m.browser) cov.note("state: browser offline");
   if (m.browser && !m.reachable) cov.note("state: online but unreachable");
@@ -45,9 +45,7 @@ function change(m: Model, apply: () => void): void {
 function check(m: Model, r: Real): void {
   expect(r.c.isOnline()).toBe(online(m));
   expect(r.c.isBrowserOnline()).toBe(m.browser);
-  m.heard.forEach((n, i) => {
-    if (n !== undefined) expect(r.heard[i]).toBe(n);
-  });
+  m.heard.forEach((h, i) => expect(r.heard[i]).toBe(h.n));
 }
 
 class SetBrowser implements Cmd {
@@ -100,7 +98,7 @@ class Subscribe implements Cmd {
   run(m: Model, r: Real): void {
     const i = r.heard.length;
     r.heard.push(0);
-    m.heard.push(0);
+    m.heard.push({ n: 0, live: true });
     r.unsubscribe.push(
       r.c.subscribe(() => {
         r.heard[i] = (r.heard[i] ?? 0) + 1;
@@ -120,9 +118,10 @@ class Unsubscribe implements Cmd {
   run(m: Model, r: Real): void {
     const off = r.unsubscribe[this.pick];
     // Unsubscribing twice, or a listener that never existed, is harmless.
-    if (off === undefined || m.heard[this.pick] === undefined) cov.note("illegal: unsubscribe twice or unknown");
+    const h = m.heard[this.pick];
+    if (off === undefined || h === undefined || !h.live) cov.note("illegal: unsubscribe twice or unknown");
     off?.();
-    if (this.pick < m.heard.length) m.heard[this.pick] = undefined;
+    if (h !== undefined) h.live = false;
     check(m, r);
   }
   toString = () => `unsubscribe(#${this.pick})`;
