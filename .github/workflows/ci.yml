@@ -152,11 +152,17 @@ jobs:
   # Mutation testing (StrykerJS + vitest runner, fleet standard section 4; see MUTATION.md). Incremental: the
   # previous result (reports/stryker-incremental.json) is restored from this branch's cache, else develop's (the
   # weekly full run in mutation-weekly.yml refreshes it), so only mutants in changed code or covered by changed
-  # tests run again. stryker.config.json `thresholds.break` fails the job below the measured baseline.
-  mutation:
+  # tests run again. A full run takes ~50 min on a GitHub runner, so it is split into three shards
+  # (stryker.shard.config.mjs) that each fit the 30-minute budget; job `mutation` adds their reports up and fails
+  # under thresholds.break of stryker.config.json.
+  mutation-shard:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [lib, api, ui]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -180,19 +186,40 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: warehouse-floor-client/reports/stryker-incremental.json
-          key: stryker-incremental-${{ github.head_ref }}-${{ github.run_id }}
+          key: stryker-incremental-${{ matrix.shard }}-${{ github.head_ref }}-${{ github.run_id }}
           restore-keys: |
-            stryker-incremental-${{ github.head_ref }}-
+            stryker-incremental-${{ matrix.shard }}-${{ github.head_ref }}-
             stryker-incremental-develop-
-      - run: npx stryker run --incremental
+      - run: npx stryker run stryker.shard.config.mjs --incremental
         working-directory: warehouse-floor-client
+        env:
+          STRYKER_SHARD: ${{ matrix.shard }}
       - name: Upload the mutation report
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: mutation-report
+          name: mutation-report-${{ matrix.shard }}
           path: warehouse-floor-client/reports/mutation/
           if-no-files-found: ignore
+
+  mutation:
+    if: always() && github.event_name == 'pull_request'
+    needs: mutation-shard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Every shard finished
+        if: needs.mutation-shard.result != 'success'
+        run: |
+          echo "::error::a mutation shard did not finish: ${{ needs.mutation-shard.result }}"
+          exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: mutation-report-*
+          path: reports
+      - name: Total mutation score against thresholds.break
+        run: node scripts/mutation-score.mjs reports/mutation-report-*/mutation.json
 
   typecheck:
     runs-on: ubuntu-latest
