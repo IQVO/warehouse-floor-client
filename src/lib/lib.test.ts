@@ -279,4 +279,10 @@ describe("log-injection guard", () => {
   it("truncates very long values", () => {
     expect(sanitizeForLog("x".repeat(1000)).length).toBeLessThan(210);
   });
+
+  it("never throws, even for a value neither JSON.stringify nor String can print (shrunk by fast-check)", () => {
+    const hostile = Object.assign(Object.create(null) as Record<string, unknown>, { "": 0n });
+    expect(sanitizeForLog(hostile)).toBe("[unprintable value]");
+    expect(sanitizeForLog({ n: 1n })).toBe("[object Object]");
+  });
 });

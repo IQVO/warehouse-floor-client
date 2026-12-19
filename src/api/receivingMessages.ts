@@ -1,6 +1,7 @@
 import { describeProblem, type Message } from "./problemMessages";
 import { problemCode, type Problem } from "../lib/problem";
 import type { CartonDiscrepancy } from "./inboundReceiving";
+import { own } from "../lib/own";
 
 const CALL_LEAD = "If it keeps happening, call your lead.";
 
@@ -102,7 +103,7 @@ const BY_CODE: Record<string, Message> = {
 
 /** Receiving-specific copy first; anything else falls back to the shared table (idempotency, 5xx, gateway). */
 export function describeReceivingProblem(problem: Problem): Message {
-  return BY_CODE[problemCode(problem)] ?? describeProblem(problem);
+  return own(BY_CODE, problemCode(problem)) ?? describeProblem(problem);
 }
 
 /**
@@ -178,7 +179,7 @@ const FINDINGS: Record<string, FindingCopy> = {
 
 export function describeFinding(d: CartonDiscrepancy): FindingCopy {
   return (
-    FINDINGS[d.kind] ?? {
+    own(FINDINGS, d.kind) ?? {
       title: "The system flagged this scan",
       booked: false,
       tone: "warning",

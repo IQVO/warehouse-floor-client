@@ -184,6 +184,17 @@ export async function getJson<T>(path: string, fetchFn: typeof fetch = globalThi
   }
 }
 
+/**
+ * A 200 whose body is not a page (`{ items: [...] }`) is a bad gateway, exactly like a 200 that is not JSON:
+ * a proxy's `{}` or `null` must reach the screen as a problem, not as a TypeError in the middle of the walk.
+ */
+export function pageOrProblem<P extends { items: unknown[] }>(result: ReadResult<P>): ReadResult<P> {
+  if (result.state !== "done") return result;
+  const data: unknown = result.data;
+  const isPage = typeof data === "object" && data !== null && Array.isArray((data as { items?: unknown }).items);
+  return isPage ? result : { state: "problem", problem: parseProblem(502, "Bad Gateway", "") };
+}
+
 /** Pages followed for the open-receipts list (50 each): a bound, so a misbehaving server cannot loop the screen forever. */
 export const OPEN_RECEIPTS_MAX_PAGES = 20;
 
@@ -193,7 +204,7 @@ export async function listOpenReceipts(fetchFn?: typeof fetch): Promise<ReadResu
   let cursor: string | undefined;
   for (let page = 0; page < OPEN_RECEIPTS_MAX_PAGES; page++) {
     const query = `state=Open&limit=50${cursor === undefined ? "" : `&cursor=${encodeURIComponent(cursor)}`}`;
-    const result = await getJson<ReceiptPage>(`${RECEIVING_BASE}/receipts?${query}`, fetchFn);
+    const result = pageOrProblem(await getJson<ReceiptPage>(`${RECEIVING_BASE}/receipts?${query}`, fetchFn));
     if (result.state !== "done") return result;
     items.push(...result.data.items);
     cursor = result.data.nextCursor;

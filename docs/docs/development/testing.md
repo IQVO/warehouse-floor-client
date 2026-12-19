@@ -11,7 +11,7 @@ vitest, one hand-run browser flow per slice against an in-memory stub, and CI
 gates for lint, file length, the agent guides, types, build and this
 documentation site. `npm test` runs with coverage and fails under the
 thresholds in `vitest.config.ts` (statements 90, branches 83, functions 91,
-lines 94). There are no contract, mutation or fitness jobs in this repo, and
+lines 94). There are no contract, mutation or fitness jobs in this repo (the `prop-fuzz` job runs the property tests, see below), and
 the browser flows are not part of CI.
 
 ## The pyramid as it is
@@ -19,6 +19,7 @@ the browser flows are not part of CI.
 | Layer | Tooling | Where | Runs in CI |
 |---|---|---|---|
 | Unit (pure logic, no React) | vitest, jsdom | `src/lib/*.test.ts`, `src/lib/gs1/gs1.test.ts`, `src/lib/barcode/barcode.test.ts`, `src/api/problemMessages.test.ts`, `src/api/yardManagement.test.ts`, `src/features/task/confirmPlan.test.ts`, `src/features/yard/checkInRules.test.ts`, `yardFormat.test.ts`, `yardScan.test.ts`, `src/pwa/register.test.ts` | yes (`test`) |
+| Property-based (outbox, runner, scans, barcodes, parsers, mappers) | fast-check + `@fast-check/vitest`, jsdom | `src/**/*.prop.test.ts` (20 files, listed in `PBT.md`) | yes: inside `test` at 200 runs per property, and `prop-fuzz` at 2000 (`npm run test:prop`); nightly at 50000 (`fuzz-nightly.yml`) |
 | Service worker | vitest, evaluating `public/sw.js` in a `node:vm` sandbox with a fake worker scope and Cache API | `src/pwa/sw.test.ts` | yes (`test`) |
 | Component / screen | vitest + Testing Library + user-event | `src/components/ScanInput.test.tsx`, `src/components/StuckOutboxBanner.test.tsx`, `src/features/station/StationScreen.test.tsx`, `src/features/task/TaskScreen.test.tsx`, `src/features/task/PickScan.test.tsx`, `src/features/receiving/ReceivingScreen.test.tsx`, `src/features/yard/GateScreen.test.tsx`, `HostlerScreen.test.tsx`, `DockScreen.test.tsx`, `src/app/SettledNotices.test.tsx` | yes (`test`) |
 | Stub over HTTP | vitest spawning `scripts/stub-api.mjs` on a free port | `src/test/stubApi.test.ts` | yes (`test`) |
@@ -27,7 +28,7 @@ the browser flows are not part of CI.
 | Production build | `tsc -b && vite build` plus the precache stamp | whole repo | yes (`build`) |
 | Docs build | Docusaurus: typecheck and build, which fails on broken links and MDX errors | `docs/` | yes (`docs`) |
 
-Size today: 26 test files, 424 tests, all passing. The numbers are the ones `npm test`
+Size today (before the property tests, which `PBT.md` counts): 26 test files, 424 tests, all passing. The numbers are the ones `npm test`
 prints (`Test Files` / `Tests`), so every `it.each` row counts as a test; the
 per-file column is the same run through `--reporter=json`:
 

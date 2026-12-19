@@ -1,5 +1,5 @@
 import type { CommandRunner, Outcome } from "../lib/commands";
-import { getJson, type ReadResult } from "./inboundReceiving";
+import { getJson, pageOrProblem, type ReadResult } from "./inboundReceiving";
 
 /**
  * yard-management, as far as the gate, hostler and dock screens need it.
@@ -252,7 +252,7 @@ async function listAll<T>(path: string, query: Record<string, string | undefined
     for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== "") q.set(k, v);
     q.set("limit", "500");
     if (cursor !== undefined) q.set("cursor", cursor);
-    const result = await getJson<Page<T>>(`${path}?${q.toString()}`, fetchFn);
+    const result = pageOrProblem(await getJson<Page<T>>(`${path}?${q.toString()}`, fetchFn));
     if (result.state !== "done") return result;
     items.push(...result.data.items);
     cursor = result.data.nextCursor ?? undefined;

@@ -1,5 +1,6 @@
 import { problemCode, type Problem } from "../lib/problem";
 import type { RetryReason } from "../lib/commands";
+import { own } from "../lib/own";
 
 /** A message for the operator: what happened, and what to do about it. */
 export interface Message {
@@ -167,8 +168,14 @@ const BY_CODE: Record<string, Message> = {
   },
 };
 
+/** The service's category title as a sentence; a title that is blank or only dots says nothing, so it gets the plain wording. */
+function refusedTitle(title: string): string {
+  const words = title.trim().replace(/[.\s]+$/, "");
+  return words === "" ? "The system refused that request." : `${words}.`;
+}
+
 export function describeProblem(problem: Problem): Message {
-  const known = BY_CODE[problemCode(problem)];
+  const known = own(BY_CODE, problemCode(problem));
   if (known !== undefined) return known;
 
   // Not one of ours: a gateway or proxy answered (HTML or empty body), or a new
@@ -192,8 +199,17 @@ export function describeProblem(problem: Problem): Message {
   return {
     tone: problem.status >= 500 ? "danger" : "warning",
     // `title` is the service's fixed, category-level summary (never request data).
-    what: problem.title.trim() !== "" ? `${problem.title.trim().replace(/[.\s]+$/, "")}.` : "The system refused that request.",
+    what: refusedTitle(problem.title),
     todo: `Try again. ${CALL_LEAD}`,
+  };
+}
+
+/** A command the service accepted (2xx) whose answer this build cannot read: say so, never guess at its content. */
+export function describeUnreadable(about: string): Message {
+  return {
+    tone: "warning",
+    what: `${about}The service accepted it, but its answer could not be read.`,
+    todo: `Check the screen for the result before you repeat it. ${CALL_LEAD}`,
   };
 }
 

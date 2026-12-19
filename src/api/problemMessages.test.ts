@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { describeProblem, describeQueued } from "./problemMessages";
+import { describeFinding, describeReceivingProblem } from "./receivingMessages";
+import { describeYardProblem } from "./yardMessages";
+import { purposeText, reasonText } from "../features/yard/yardFormat";
 import type { Problem } from "../lib/problem";
 
 const T = "https://errors.fulfillment-execution.warehouse-systems.dev";
@@ -52,6 +55,24 @@ describe("describeProblem", () => {
     const m = describeProblem(p("brand-new-code", 422, "Something new happened"));
     expect(m.what).toBe("Something new happened.");
     expect(m.todo).toMatch(/call your lead/);
+  });
+});
+
+describe("describeProblem with a title that is only punctuation (shrunk by fast-check)", () => {
+  it.each([" . ", ".", "...", " "])("%j does not become a lone dot", (title) => {
+    expect(describeProblem(p("brand-new-code", 422, title)).what).toBe("The system refused that request.");
+  });
+});
+
+describe("lookups by a code the server sent never read Object.prototype (shrunk by fast-check)", () => {
+  it.each(["constructor", "toString", "__proto__", "hasOwnProperty"])("%s is an unknown code, not a table hit", (word) => {
+    const generic = describeProblem(p("brand-new-code", 422, "T"));
+    for (const describe of [describeProblem, describeReceivingProblem, describeYardProblem]) {
+      expect(describe(p(word, 422, "T"))).toEqual(generic);
+    }
+    expect(describeFinding({ kind: word }).title).toBe("The system flagged this scan");
+    expect(reasonText(word as never)).toBe(word);
+    expect(purposeText(word as never)).toBe(word);
   });
 });
 

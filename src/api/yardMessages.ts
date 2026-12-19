@@ -1,6 +1,7 @@
 import { describeProblem, describeQueued, describeUnsent, type Message } from "./problemMessages";
 import { problemCode, type Problem } from "../lib/problem";
 import type { Outcome } from "../lib/commands";
+import { own } from "../lib/own";
 
 const CALL_LEAD = "If it keeps happening, call your lead.";
 
@@ -190,7 +191,7 @@ const BY_CODE: Record<string, Message> = {
 
 /** Yard-specific copy first; anything else falls back to the shared table (idempotency, 5xx, gateway). */
 export function describeYardProblem(problem: Problem): Message {
-  return BY_CODE[problemCode(problem)] ?? describeProblem(problem);
+  return own(BY_CODE, problemCode(problem)) ?? describeProblem(problem);
 }
 
 /** Problem slugs this build has copy for (the test asserts the OpenAPI ones are all here). */

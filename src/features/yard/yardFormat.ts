@@ -1,4 +1,5 @@
 import type { CheckIn, KnownRejectionReason, Move, Purpose, SealClass, Trailer, YardLocation } from "../../api/yardManagement";
+import { own } from "../../lib/own";
 
 export const placeText = (l: YardLocation | null | undefined): string => (l ? `${l.kind === "DOOR" ? "Door" : "Spot"} ${l.code}` : "—");
 
@@ -9,7 +10,7 @@ const REASONS: Record<Move["reason"], string> = {
   RELOCATE: "relocate",
   TO_HOLDING: "to the holding area",
 };
-export const reasonText = (r: Move["reason"]): string => REASONS[r] ?? r;
+export const reasonText = (r: Move["reason"]): string => own(REASONS, r) ?? r;
 
 const PURPOSES: Record<Purpose, string> = {
   DROP: "Drop a trailer",
@@ -18,7 +19,7 @@ const PURPOSES: Record<Purpose, string> = {
   PICKUP: "Pick up a trailer",
   BOBTAIL: "Bobtail (no trailer)",
 };
-export const purposeText = (p: Purpose): string => PURPOSES[p] ?? p;
+export const purposeText = (p: Purpose): string => own(PURPOSES, p) ?? p;
 
 /**
  * A seal's class in the clerk's words (yard-management ADR 0012: I indicative, S security, H high security,

@@ -11,6 +11,7 @@
     "preview": "vite preview --port 5174",
     "test": "vitest run --coverage",
     "test:watch": "vitest",
+    "test:prop": "vitest run --testTimeout=0 .prop.test.",
     "stub-api": "node scripts/stub-api.mjs",
     "e2e:station": "node scripts/e2e-station-flow.mjs",
     "e2e:receiving": "node scripts/e2e-receiving-flow.mjs",
@@ -23,6 +24,7 @@
     "react-router-dom": "^7.18.7"
   },
   "devDependencies": {
+    "@fast-check/vitest": "^0.6.2",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.7",
@@ -31,6 +33,7 @@
     "@types/react-dom": "^19.2.4",
     "@vitejs/plugin-react": "^6.1.0",
     "@vitest/coverage-v8": "^5.0.5",
+    "fast-check": "^5.0.1",
     "jsdom": "^30.0.1",
     "oxlint": "^1.79.0",
     "playwright": "^1.62.1",
