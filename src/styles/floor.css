@@ -44,6 +44,13 @@
 .floor-btn--quiet { background: transparent; font-weight: 500; font-size: var(--wh-font-size-md); }
 .floor-btn--xl { min-height: 72px; font-size: var(--wh-font-size-xl); width: 100%; }
 
+/* A link inside running text is as small as the text; a link an operator must hit with a glove is a target of its own. */
+.floor-link { display: inline-flex; align-items: center; min-height: 56px; padding: 0 var(--wh-space-2); font-size: var(--wh-font-size-lg); font-weight: 600; }
+
+/* A tick box or radio is 13px by default; its label is the target, so the label is the full-size row. */
+.floor-choice { display: inline-flex; align-items: center; gap: var(--wh-space-3); min-height: 56px; font-size: var(--wh-font-size-lg); cursor: pointer; touch-action: manipulation; }
+.floor-choice input { width: 28px; height: 28px; flex: none; }
+
 .floor-input, .floor-scan__input {
   box-sizing: border-box;
   width: 100%;

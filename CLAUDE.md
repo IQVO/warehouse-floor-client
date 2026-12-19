@@ -66,10 +66,13 @@ scanner.
 ```bash
 make install      # npm ci (needs ../warehouse-ui-kit built first, see README.md)
 make check-fast   # oxlint + tsc --noEmit: the agent Stop-hook gate, run before "done"
-make check        # lint typecheck test build docs (mirrors ci.yml); check-all = check
+make check        # lint typecheck test build check-dist docs (mirrors ci.yml); check-all = check
 make dev          # vite on :5174 proxying /api to Kong; FLOOR_API_TARGET=... overrides
 make stub-api     # in-memory fulfillment-execution stand-in on :8787
 make prop         # property-based tests only (fast-check), FC_RUNS=2000; see PBT.md
+make a11y        # axe + every control named + touch targets >= 44px, every screen state (src/a11y)
+make contract     # requests vs the producers' OpenAPI; needs them beside this repo or FLOOR_SPEC_DIR=<dir>
+make check-dist   # built dist/: manifest, precache list, offline fallback, bundle budget (after make build)
 make mutation     # StrykerJS mutation run (incremental; --force for all); see MUTATION.md
 make e2e          # headless Chromium station, receiving and yard flows against E2E_BASE
 make guide-lint   # these guides: skills load, references resolve, context budget
@@ -82,7 +85,9 @@ and the offline outbox fail in ways unit tests do not show.
 ## Definition of done
 
 - Lint, typecheck, test and build are green, as in CI.
-- A new screen has a component test for its happy path and its problem+JSON path.
+- A new screen has a component test for its happy path and its problem+JSON path, and each state it can show is in
+  `src/a11y` (a control the test cannot name or size is a failure, not something to loosen).
+- A new request or field is in `src/api/contract.test.ts`, judged against the producer's OpenAPI.
 - A new command has a test that proves the `Idempotency-Key` is reused across a
   retry and across a reload.
 - `README.md` stays accurate.

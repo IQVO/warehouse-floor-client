@@ -34,7 +34,8 @@ npm run dev                             # http://localhost:5174, /api proxied to
 
 | Command | What |
 |---|---|
-| `make check` | lint, typecheck, test, build, docs: what CI runs |
+| `make check` | lint, typecheck, test, build, check-dist, docs: what CI runs |
+| `make a11y`, `make contract`, `make check-dist` | accessibility over every screen state; requests vs the producers' OpenAPI; the built `dist/` (manifest, precache list, offline fallback, bundle budget). See [Testing](docs/docs/development/testing.md) |
 | `npm run dev` | dev server on :5174. `/api` is proxied to `FLOOR_API_TARGET` (default `http://localhost:8000`, Kong's host port in the k3s cluster) |
 | `npm run stub-api` | in-memory fulfillment-execution, inbound-receiving and yard-management (site `WH1`) on :8787, shaped from the OpenAPI examples. Use with `FLOOR_API_TARGET=http://localhost:8787 npm run dev` |
 | `npm run e2e:station` | drives the station flow in headless Chromium (needs the dev server + stub, or `E2E_MODE=real`) |

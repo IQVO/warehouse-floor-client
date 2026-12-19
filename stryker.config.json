@@ -8,6 +8,7 @@
   "coverageAnalysis": "perTest",
   "mutate": [
     "src/**/*.ts",
+    "scripts/lib/**/*.mjs",
     "!src/**/*.test.ts",
     "!src/test/**",
     "!src/**/*.d.ts",
