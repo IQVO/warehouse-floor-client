@@ -1,0 +1,9 @@
+{
+  "_comment": "Budget for dist/ (scripts/check-pwa.mjs, CI job build). Measured 2026-12-19: js 115975 B gzip (one file), css 3793, shell 121362 gzip / 402622 raw, 6 files; each limit is that plus about 10-20% headroom. The worker downloads the whole shell on install, over warehouse Wi-Fi: raise a limit in the PR that grows the bundle, say why in its description, never to make a red build green.",
+  "jsGzipBytes": 128000,
+  "largestJsGzipBytes": 128000,
+  "cssGzipBytes": 4500,
+  "shellGzipBytes": 135000,
+  "shellRawBytes": 450000,
+  "maxFiles": 10
+}
