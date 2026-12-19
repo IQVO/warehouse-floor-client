@@ -82,6 +82,21 @@ off by one (`scan(B,+0), scan(B,+9)` with a 9 ms window). Two hand mutations sur
 re-tap's `outbox.retry(key)` (the `put` right after it writes the same reset entry) and the deduper's reset
 clearing `lastValue` (with `lastAt = -Infinity` no scan is ever inside the window).
 
+### Stateless gaps closed in wave 2 (found by the mutation run, see MUTATION.md)
+
+| File | Kind (Hughes) | Property |
+|---|---|---|
+| `src/lib/log.prop.test.ts` | reference oracle, postcondition | an `Error` is `name: message`; a plain object is its JSON (never `[object Object]`); exactly 200 characters stay whole, 201 are cut and marked; `log.<level>` writes one `[floor] ...` line to `console.<level>`, values joined by one space |
+| `src/features/station/stationState.prop.test.ts` | invariant (near-miss fuzz) | a stored state with ONE field of the wrong type (station, its id, the held task, its id, its lease numbers, the occupant) drops exactly the part that holds it |
+| `src/features/yard/hostlerState.prop.test.ts` | invariant, round trip | a wrong move / id / destination loses the held move, a wrong unit or deadline only that field; `saveHeld` stores exactly the JSON and `null` removes the key |
+| `src/lib/commandsRequest.test.ts` (examples) | postcondition | headers and body as they leave, the stored entry's exact keys, the connectivity signal, fire-and-forget commands never touch the outbox or the replay listeners, `start()`'s reconnect/interval/stop, the stored-entry guard field by field |
+| `src/features/task/scanCopy.test.ts` (examples) | postcondition | every pick-refusal reason gets its words |
+
+Test support fixed with them: `fcParams()` pins the seed under StrykerJS (`STRYKER_MUTATOR_WORKER`), because a
+random seed in the `test.prop` name made Stryker skip every property test for every mutant; and the saved-action
+label generator in `messages.prop.test.ts` no longer produces the leaked-JS tokens it then forbids (prop-fuzz
+found `"NaN"` at 2000 runs: the copy echoed the caller's own label, the code was right).
+
 ## Not covered, and why
 
 - React screens and components (`*.tsx`): the logic that matters was pulled into the pure modules above; DOM snapshots of random data are noise. The existing Testing Library tests stay.
