@@ -83,7 +83,7 @@ export function MoveCompletion({
               <fieldset className="floor-modes">
                 <legend>What is {code}?</legend>
                 {(["SPOT", "DOOR"] as const).map((k) => (
-                  <label key={k}>
+                  <label key={k} className="floor-choice">
                     <input type="radio" name={`kind-${move.moveId}`} checked={kind === k} onChange={() => setKind(k)} /> {k === "SPOT" ? "A parking spot" : "A door"}
                   </label>
                 ))}
