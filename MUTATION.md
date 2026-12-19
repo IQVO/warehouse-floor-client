@@ -39,9 +39,29 @@ folder under `src/` is never left out.
 
 ## Score
 
-thresholds: high 90, low 75, **break BREAK_VALUE** (the measured score, floored; never lower it).
+thresholds: high 90, low 75, **break 86** (the measured score, floored; never lower it).
 
-SCORE_TABLE
+Measured on 2026-12-19 locally (`npm run test:mutation` over a full `--force` baseline): 3370 mutants in 41 files,
+667 static mutants ignored, 13 runtime errors not counted. The five CI shards on a cold cache measured 86.95 (a few
+mutants flip between killed and timed out with the host's load); `break` is the floor of the lower one.
+
+| Folder | Score | Killed | Timeout | Survived | No coverage |
+|---|---|---|---|---|---|
+| `src/api` | 81.84 | 300 | 2 | 62 | 5 |
+| `src/app` | 88.14 | 52 | 0 | 4 | 3 |
+| `src/features/receiving` | 79.23 | 145 | 0 | 27 | 11 |
+| `src/features/station` | 91.55 | 65 | 0 | 5 | 1 |
+| `src/features/task` | 95.12 | 117 | 0 | 6 | 0 |
+| `src/features/yard` | 84.37 | 502 | 0 | 84 | 9 |
+| `src/lib` (runner, outbox, scan, log, problem...) | 89.36 | 605 | 0 | 59 | 13 |
+| `src/lib/barcode` | 88.14 | 96 | 8 | 13 | 1 |
+| `src/lib/gs1` | 90.27 | 422 | 5 | 37 | 9 |
+| `src/pwa` | 77.27 | 17 | 0 | 2 | 3 |
+| **total** | **86.84** | 2321 | 15 | 299 | 55 |
+
+History: 78.3 at the first measurement (property tests skipped, see below), 85.2 with the seed fixed and the first
+round of new tests, 86.84 after the second round (`commandsRequest.test.ts`, `scanCopy.test.ts`, the near-miss and
+oracle properties listed in `PBT.md`).
 
 ## Pitfall that hid every property test (fixed)
 
@@ -56,7 +76,25 @@ which keeps the names and makes the run deterministic. Any new property must tak
 
 Classes of the survivors that remain, and what was done:
 
-SURVIVOR_CLASSES
+1. **Operator copy in the message tables** (`src/api/problemMessages.ts`, `receivingMessages.ts`, `yardMessages.ts`,
+   `src/features/yard/yardSettled.ts`, `src/features/receiving/receivingSettled.ts`, `yardFormat.ts`): a sentence
+   replaced by `""` or another wording. The properties check that every message is speakable (real words, no leaked
+   JS) and the screen tests pin the strings of the main paths; the rest of the table is not pinned word for word on
+   purpose (copy changes with the operators' feedback). Weak oracle by choice: 78 of the 299 survivors are in these six files
+   (string-literal mutants are 90 of 299 overall, the warning texts passed to `log.warn` included).
+2. **Defensive branches no input reaches** (`?? 0` on typed-array reads in `idempotency.ts`, `own()` fallbacks,
+   `catch` blocks of `JSON.parse` on strings this code just built): kept, the standard forbids deleting defensive
+   code for the score.
+3. **Request builders' optional fields** (`src/api/*.ts`, `checkInRules.ts`): an optional field always or never
+   sent when it is empty. Partly killed by the round-trip properties; the rest are fields the stub and the services
+   treat the same whether absent or empty.
+4. **GS1 parser edge branches** (`src/lib/gs1/parse.ts`, 90%): alternative code paths that reach the same typed
+   result (an early return for a length the later check refuses too).
+5. **Equivalent mutants**, below.
+
+No-coverage mutants (55) are in code no unit test runs: the service worker registration's error path
+(`src/pwa/register.ts`), `defaultStore()`'s `localStorage` probe (`src/lib/storage.ts`, jsdom always has it) and the
+`useStation` / `useServices` guards used outside their providers.
 
 ### Equivalent mutants (no test can tell them apart)
 
@@ -69,3 +107,5 @@ SURVIVOR_CLASSES
 | `src/features/station/stationState.ts:82` | `raw === null` -> `false` | `JSON.parse(null)` is `null`, reading `.station` of it throws, the `catch` returns the same empty state |
 | `src/features/station/stationState.ts:76` | `useStation` guard | the hook outside its provider is a programming error with no test path (no screen renders without `StationProvider`) |
 | `src/lib/idempotency.ts:13` | the `randomUUID` branch forced either way | both paths produce a valid, random v4 key; jsdom has `randomUUID`, the fallback is covered by its own property |
+| `src/lib/commands.ts:261` | `if (persisted)` -> `true` before `outbox.remove` | a fire-and-forget command is never in the outbox, and `remove` of an absent key does nothing |
+| `src/lib/connectivity.ts:44` | `if (online)` -> `true` | resetting "reachable" while the browser is offline is invisible: `isOnline()` is false either way, and going online resets it anyway |
