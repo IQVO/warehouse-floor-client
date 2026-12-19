@@ -136,6 +136,18 @@ found `"NaN"` at 2000 runs: the copy echoed the caller's own label, the code was
    head entry turns stuck and waits for the operator although the device never had a chance to send it. The model
    pins today's behaviour (flush offline counts an attempt); not changed, because the stuck banner timing is visible.
 
+10. **Idempotency-Key on station/task routes: the contract is met, the behaviour is the service's.** The API contract test
+    (`src/api/contract.test.ts`, see `docs/docs/development/testing.md`) shows every command the client sends carries an
+    `Idempotency-Key` that fits the OpenAPI `IdempotencyKey` parameter (required on every POST, 1-128 printable ASCII)
+    and a body the spec accepts, so Observation 1 is not a contract violation of the client. Whether
+    `fulfillment-execution` honours the key on `task-claims` and the other station/task routes is its behaviour and is
+    not visible to a contract test; the `it.fails` pin of Observation 1 is untouched and no behaviour changed.
+11. **Two producers leave their request objects open.** The `fulfillment-execution` and `yard-management` request schemas
+    do not set `additionalProperties: false` (inbound-receiving does), so a field the client invented would pass the
+    contract test on those routes (a mutation adding one to `check-ins` survived). The services may still refuse it; a
+    closed schema in their specs would let this test catch it. `AnyTaskType` also still omits `BREAK_CASE` (ADR 0054),
+    which the client handles but never claims; the contract test names that gap and goes red if the spec adds it.
+
 ## Mutation check
 
 Each property group fails (and shrinks to a small case) when the code under test is broken, e.g.: outbox enqueue LIFO / replace moves to the back / snapshot before persist / read accepts any path / `retry` keeps `stuck`; runner always mints a new key / `sameBody` ignores the body / a failed older entry no longer blocks / `flush` continues after a failure / stuck off by one / 500 not retryable / final answer keeps the entry / `flush` resends stuck / re-tap keeps attempts; check-digit weights / variable-measure digit / century window / day 00 / duplicate AI / SSCC check skipped; scan trim, 128 limit, GS stripped; deduper window and reset; `Math.floor` for `ceil`; log separators, cut at 200; problem status / `#` tail / detail; Code 128 checksum weight / DEL / unchecked SSCC / quiet-zone offset; migration target / anchor / touched fields; cursor not encoded / last page dropped / filter forgotten / network error rethrown; scan request multiplies / cap off by one / carton accepts GTIN / audit untrimmed; yard scan accepts GS1 / unit limit; lease minimum / device clock; held without station; capabilities dedupe; turn-away dedupe / sticky; notice counts / replaces; confirm case sensitivity / empty bins; check-in capitals / seal class / duplicate unit / appointment trailers; settled unreadable guard; path segment not encoded; renewal persisted; pick-scan dedupe without scan id; idempotency variant and version bits.
