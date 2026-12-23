@@ -376,6 +376,8 @@ jobs:
       - file-length
       - guide-lint
       - test
+      - a11y
+      - api-contract
       - prop-fuzz
       - mutation-shard
       - mutation
