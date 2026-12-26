@@ -13,7 +13,7 @@ test:
 # Accessibility only: axe over every screen state + the floor rules (names, 44px touch targets). See docs/docs/development/testing.md.
 a11y:
 	npm run test:a11y
-# API contract against the producers' OpenAPI (needs fulfillment-execution, inbound-receiving, yard-management checked out beside this repo, or FLOOR_SPEC_DIR=<dir>).
+# API contract against the producers' OpenAPI (needs fulfillment-execution, inbound-receiving, yard-management, equipment-management checked out beside this repo, or FLOOR_SPEC_DIR=<dir>).
 contract:
 	FLOOR_CONTRACT_REQUIRED=1 npm run test:contract
 # Property-based tests only (fast-check), 2000 runs each; FC_RUNS=50000 make prop is the nightly size. See PBT.md.
