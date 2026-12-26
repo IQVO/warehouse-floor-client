@@ -32,4 +32,17 @@ describe("describeEquipmentSettled", () => {
     expect(describeEquipmentSettled(entry("something-else"), problem("unit-in-use"))?.what).toMatch(/^Saved equipment action \(RT-01\): Another operator/);
     expect(describeSettled(entry("equipment-sign-off"), done)).toEqual(describeEquipmentSettled(entry("equipment-sign-off"), done));
   });
+
+  it("the success notices carry their tone and what to do next", () => {
+    expect(describeEquipmentSettled(entry("equipment-sign-off"), done)).toEqual({
+      tone: "success",
+      what: "Your saved sign-off from RT-01 was sent. You are signed off.",
+      todo: "Sign on to a unit when you need one.",
+    });
+    expect(describeEquipmentSettled(entry("equipment-defect"), done)).toEqual({
+      tone: "warning",
+      what: "Your saved defect report for RT-01 was sent. The unit is out of service and you are signed off it.",
+      todo: "Choose another unit if you need one.",
+    });
+  });
 });

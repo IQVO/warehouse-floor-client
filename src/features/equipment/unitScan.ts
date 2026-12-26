@@ -23,7 +23,7 @@ export function readUnitCode(raw: string): UnitCode {
     case "GS1_ELEMENTS":
       return { ok: false, message: "That is a product or carton barcode, not an equipment label. Scan the label on the unit." };
     case "INVALID":
-      if (parsed.reason === "unknown-symbology" || parsed.reason === "too-long" || parsed.reason === "empty") {
+      if (parsed.reason === "unknown-symbology") {
         return { ok: false, message: "That barcode could not be read as an equipment label. Scan it again." };
       }
       break;

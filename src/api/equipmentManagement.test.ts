@@ -129,6 +129,20 @@ describe("equipment commands: addressing", () => {
     expect(new Outbox(store).list().map((e) => e.dedupeId)).toEqual([`equipment-sign-off:${SID}`, `equipment-defect:${SITE}:RT-01`]);
   });
 
+  it("keeps what a settled notice needs: the kind and the unit, and the session only when the screen knew it", async () => {
+    const store = new MemoryStore();
+    const stub = createFetchStub().on(`POST ${EB}/equipment-sessions/${SID}/sign-offs`, "network-error").on(`POST ${unitUrl("RT-01")}/defect-reports`, "network-error").on(`POST ${unitUrl("RT-02")}/defect-reports`, "network-error");
+    const api = equipmentManagementApi(runnerOn(store, stub, "m"));
+    await api.signOff(SID, "RT-01");
+    await api.reportDefect(SITE, "RT-01", SID);
+    await api.reportDefect(SITE, "RT-02");
+    expect(new Outbox(store).list().map((e) => [e.kind, e.meta])).toEqual([
+      ["equipment-sign-off", { sessionId: SID, unitCode: "RT-01" }],
+      ["equipment-defect", { site: SITE, unitCode: "RT-01", sessionId: SID }],
+      ["equipment-defect", { site: SITE, unitCode: "RT-02" }],
+    ]);
+  });
+
   it("a sign-off of another session is another action with another key", async () => {
     const store = new MemoryStore();
     const stub = createFetchStub().on(`POST ${EB}/equipment-sessions/${SID}/sign-offs`, "network-error").on(`POST ${EB}/equipment-sessions/other/sign-offs`, "network-error");

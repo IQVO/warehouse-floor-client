@@ -2,6 +2,13 @@ import { describe, expect, it } from "vitest";
 import { readUnitCode, siteFromLocation, UNIT_CODE } from "./unitScan";
 
 describe("readUnitCode", () => {
+  it("refuses a GS1 element string (AIs in one label) as a product or carton barcode, never as a unit", () => {
+    const read = readUnitCode("]C10100012345678905");
+    expect(read.ok).toBe(false);
+    if (!read.ok) expect(read.message).toMatch(/product or carton barcode/);
+  });
+
+
   it.each(["RT-01", "PJ-01", "cart.7", "A", "tote_cart-12", "R1234567890123456789012345678901"])("%s is a unit code, used verbatim", (code) => {
     expect(readUnitCode(code)).toEqual({ ok: true, code });
   });
@@ -37,6 +44,7 @@ describe("siteFromLocation", () => {
     ["WH1-STOR-AMB-A07-01-01-A", "WH1"],
     [" WH2-PACK-04 ", "WH2"],
     ["WH1-", "WH1"],
+    ["WH1 -STOR", "WH1"],
   ])("%j is at %s", (code, site) => {
     expect(siteFromLocation(code)).toBe(site);
   });
