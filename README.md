@@ -4,7 +4,7 @@
 
 Scan-first PWA for RF guns and station screens: the first-party client for the warehouse floor-execution APIs (claim, complete, pack, stow, shift clock).
 
-Slices so far: **fulfillment-execution stations** (register, check in/out, claim the next task, scan to confirm, keep the lease alive, complete), **receiving** (inbound-receiving: scan cartons, cases and items against a receipt) and the **yard** (yard-management): a gate clerk checks trucks in, rejects and checks them out, a hostler claims and completes yard moves, a dock operator runs door work and confirms visiting drivers.
+Slices so far: **fulfillment-execution stations** (register, check in/out, claim the next task, scan to confirm, keep the lease alive, complete), **receiving** (inbound-receiving: scan cartons, cases and items against a receipt), the **yard** (yard-management): a gate clerk checks trucks in, rejects and checks them out, a hostler claims and completes yard moves, a dock operator runs door work and confirms visiting drivers, and **equipment** (equipment-management): an operator at an occupied station signs on to a truck, cart or other unit by scanning its label, answers its pre-use checklist, reports a defect, and signs off at check-out. Equipment is optional and the client holds no configuration for it; a claim refused because the next task needs equipment says what to do. Kong does not route `/api/equipment-management` yet (warehouse-infra owns that), so on a deployed build the card says equipment sign-on is not set up here; the stub serves it locally.
 
 | | |
 |---|---|
@@ -35,11 +35,12 @@ npm run dev                             # http://localhost:5174, /api proxied to
 | Command | What |
 |---|---|
 | `make check` | lint, typecheck, test, build, check-dist, docs: what CI runs |
-| `make a11y`, `make contract`, `make check-dist` | accessibility over every screen state; requests vs the producers' OpenAPI; the built `dist/` (manifest, precache list, offline fallback, bundle budget). See [Testing](docs/docs/development/testing.md) |
+| `make a11y`, `make contract`, `make check-dist` | accessibility over every screen state; requests vs the producers' OpenAPI (fulfillment-execution, inbound-receiving, yard-management and equipment-management, checked out beside this repo or in `FLOOR_SPEC_DIR`); the built `dist/` (manifest, precache list, offline fallback, bundle budget). See [Testing](docs/docs/development/testing.md) |
 | `npm run dev` | dev server on :5174. `/api` is proxied to `FLOOR_API_TARGET` (default `http://localhost:8000`, Kong's host port in the k3s cluster) |
-| `npm run stub-api` | in-memory fulfillment-execution, inbound-receiving and yard-management (site `WH1`) on :8787, shaped from the OpenAPI examples. Use with `FLOOR_API_TARGET=http://localhost:8787 npm run dev` |
+| `npm run stub-api` | in-memory fulfillment-execution, inbound-receiving, yard-management and equipment-management (site `WH1`) on :8787, shaped from the OpenAPI examples. Use with `FLOOR_API_TARGET=http://localhost:8787 npm run dev` |
 | `npm run e2e:station` | drives the station flow in headless Chromium (needs the dev server + stub, or `E2E_MODE=real`) |
 | `npm run e2e:receiving`, `npm run e2e:yard` | the receiving and yard flows in headless Chromium (dev server + stub) |
+| `npm run e2e:equipment` | the equipment flow: sign on, the claim refused for equipment, the pre-use checklist, a released task, a defect answer lost and replayed, sign-off before check-out. Needs the stub started with `STUB_LEASE_MS=20000`; there is no `E2E_MODE=real` until Kong routes the service |
 | `make image` | `docker build --build-context uikit=../warehouse-ui-kit ...` |
 
 Browsers only run service workers on `https` or `http://localhost`. On plain `http://<lan-host>` the app works but without the offline app shell (the offline outbox still works: it needs no service worker).
@@ -98,10 +99,10 @@ GitFlow: feature branch, one PR into `develop`, never push `develop` or `main`. 
 
 ```
 src/lib/        command runner, outbox, connectivity, scan, problem, log   (no React)
-src/api/        fulfillment-execution, inbound-receiving and yard-management clients + operator-facing error text
+src/api/        fulfillment-execution, inbound-receiving, yard-management and equipment-management clients + operator-facing error text
 src/app/        services context, layout, router link
 src/components/ ScanInput, OfflineBanner, NoticeBar, LeaseCountdown
-src/features/   station/ (register, check-in/out, claim), task/ (confirm, renew, complete), receiving/ (dock scans), yard/ (gate, hostler, dock)
+src/features/   station/ (register, check-in/out, claim), task/ (confirm, renew, complete), receiving/ (dock scans), yard/ (gate, hostler, dock), equipment/ (sign-on card, pre-use checklist)
 src/pwa/        service-worker registration
 public/         manifest, icons, sw.js (hand-written)
 build/          Vite plugin that stamps the precache list
@@ -116,8 +117,9 @@ Pack / SLAM / seal-package / rebin, stow / cycle-count / transfer-receipt, and t
 ## Documentation
 
 The documentation site is published at <https://iqvo.github.io/warehouse-floor-client/>
-(Docusaurus, sources in [`docs/`](docs/); `make docs` builds it). This repo has
-no ADRs: its decisions are the rules above.
+(Docusaurus, sources in [`docs/`](docs/); `make docs` builds it). Decisions are the rules
+above and the ADRs in [`docs/docs/adr/`](docs/docs/adr/) (0001 the fleet REST guideline, 0002
+equipment sign-on).
 
 | Section | Page | What it answers |
 |---|---|---|
@@ -128,6 +130,7 @@ no ADRs: its decisions are the rules above.
 | Overview | [Station flow](docs/docs/overview/station-flow.md) | register, check in, claim, pick scans, lease, complete |
 | Overview | [Receiving flow](docs/docs/overview/receiving-flow.md) | receipts, scans, findings, label print |
 | Overview | [Yard flow](docs/docs/overview/yard-flow.md) | gate check-in/out/reject, hostler claim and complete, dock door work, trailer rules, keys, error copy |
+| Overview | [Equipment flow](docs/docs/overview/equipment-flow.md) | sign-on card, pre-use checklist, defect report, sign-off at check-out, what a refused claim says |
 | Operations | [Configuration](docs/docs/operations/configuration.md) | env vars (none at build time), `FLOOR_API_TARGET`, nginx, constants, storage keys |
 | Operations | [Runbook](docs/docs/operations/runbook.md) | image, edge requirements, releases, offline behaviour |
 | Operations | [Troubleshooting](docs/docs/operations/troubleshooting.md) | symptom, cause, check, fix |

@@ -29,12 +29,13 @@ make check        # lint typecheck test build docs: what CI runs
 
 ```bash
 make stub-api                                   # :8787, in-memory fulfillment-execution,
-                                                # inbound-receiving, yard-management (site WH1)
+                                                # inbound-receiving, yard-management and equipment-management (site WH1)
 FLOOR_API_TARGET=http://localhost:8787 make dev # :5174
-make e2e                                        # station, receiving and yard flows, headless Chromium
+make e2e                                        # station, receiving, yard and equipment flows, headless Chromium
 ```
 
-`STUB_LEASE_MS` shortens the stub's task lease when you need to watch a renewal or expiry.
+`STUB_LEASE_MS` shortens the stub's task lease when you need to watch a renewal or expiry; the equipment flow needs `STUB_LEASE_MS=20000`
+(its released-task step waits for a renewal).
 
 ## 4. Against the cluster
 

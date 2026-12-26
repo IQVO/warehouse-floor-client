@@ -99,3 +99,25 @@ Source of truth: `apis/openapi.yaml` in IQVO/yard-management (its `servers` list
 | Complete door work | `POST /trailers/{trailerId}/door-work-completions` `{loadState?}` | `200` `Trailer` | |
 
 Errors are `application/problem+json`, `type` = `https://errors.yard-management.warehouse-systems.dev/<slug>`; operator copy is in `src/api/yardMessages.ts` and a test checks every slug above has some (`SLUGS` in `src/api/yardManagement.test.ts`: a slug the service adds to one of these calls goes into that list first). The wording of the newer slugs and the ones left on the fallback: [Yard flow, Errors](/docs/overview/yard-flow#errors).
+
+## API contract (equipment-management)
+
+Source of truth: `apis/openapi.yaml` in IQVO/equipment-management (`origin/develop`). All paths are under `/api/equipment-management`; member names are the producer's own (snake_case). Flow, keys and words: [Equipment flow](/docs/overview/equipment-flow). **Kong does not route this path yet**: until warehouse-infra registers it a deployed build gets the gateway's 404 and the screens say equipment sign-on is not set up here.
+
+| Action | Request | Success | Notes |
+|---|---|---|---|
+| Read a unit | `GET /sites/{site}/equipment-units/{code}` | `200` `EquipmentUnit {unit_id, site, unit_code, type_code, status, out_of_service?{reason, since}, inspection_valid_until?, version}` | `status` is `AVAILABLE`, `AWAITING_INSPECTION`, `IN_USE`, `CHARGING` or `OUT_OF_SERVICE`; `404 not-found` |
+| List the units of a site | `GET /sites/{site}/equipment-units?status&limit=500&cursor` | `200` `{items, nextCursor?}` | read only when the operator opens the list; once for `AVAILABLE`, once for `AWAITING_INSPECTION` |
+| List the types | `GET /equipment-types?limit=500&cursor` | `200` `{items, nextCursor?}` | the type's `name` is what the card and the list show |
+| Read a type | `GET /equipment-types/{code}` | `200` `EquipmentType` | `requires_pre_use_check`, `checklist_template_id`, `checklist_template_version` say which checklist the unit needs |
+| Read a checklist version | `GET /equipment-checklist-templates/{template_id}/versions/{version}` | `200` `{template_id, version, title, items[]{item_code, text, required, allow_not_applicable}}` | a published version never changes |
+| Sign on | `POST /sites/{site}/equipment-units/{code}/sessions` `{associate_id, station_id?}` | `201` `Session` (or `200`: this associate was signed on to this unit already) | online only, random key per submission. `409 unit-out-of-service`, `unit-in-use`, `unit-not-available`, `inspection-required`, `associate-already-signed-on`, `licence-missing`, `licence-expired`, `licence-not-yet-valid` (all retryable: nothing is stored under the key) |
+| Pre-use check | `POST /sites/{site}/equipment-units/{code}/inspections` `{associate_id, template_version, answers}` | `201` `{result: PASS or FAIL, failed_item_codes[], unit_status, valid_until?}` | `answers` maps each `item_code` to `OK`, `DEFECT` or `NOT_APPLICABLE`; online only. A FAIL is a successful record and the unit is out of service. `409 template-version-stale`, `422 required-item-unanswered`, `unknown-item`, `not-applicable-not-allowed`, `invalid-answer` |
+| Sign off | `POST /equipment-sessions/{id}/sign-offs` (no body: the reason defaults to `OPERATOR`) | `200` `Session` (ended) | saved on the device. An ended session is answered `200` as stored, never `409`; `404 not-found` for an unknown id |
+| Report a defect | `POST /sites/{site}/equipment-units/{code}/defect-reports` (no body) | `200` `EquipmentUnit` (out of service, reason `DEFECT_REPORTED`) | saved on the device; ends the session. `409 illegal-transition` when the unit is not in use |
+| Read a session | `GET /equipment-sessions/{id}` | `200` `Session` | `status` `ACTIVE` or `ENDED`, `ended_reason` `OPERATOR`, `SUPERVISOR`, `SESSION_EXPIRED`, `LICENCE_REVOKED`, `LICENCE_EXPIRED` or `UNIT_OUT_OF_SERVICE` |
+| What am I signed on to | `GET /sites/{site}/equipment-sessions?associate_id&status=ACTIVE&limit=500` | `200` `{items, nextCursor?}` | asked before a second sign-on when the first answer may have been lost |
+
+Errors are `application/problem+json`, `type` = `https://errors.equipment-management.warehouse-systems.dev/<slug>`; operator copy is in `src/api/equipmentMessages.ts` and a test checks that every slug of the list in `src/api/equipmentMessages.test.ts` has some (`SLUGS`: a slug the service adds to one of these calls goes into that list first), and that each one is named by the spec. A gateway 404 or 405 with no problem document reads "Equipment sign-on is not set up here." The site policy routes and the licence-check routes are not used: the client is configuration-free and the producer enforces its policy at sign-on.
+
+fulfillment-execution's claim refusal `409 equipment-required` (`POST /stations/{id}/task-claims`) has its words in `src/api/problemMessages.ts`; the contract test checks that the spec names the slug.

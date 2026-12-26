@@ -39,11 +39,12 @@ each API publishes and sends the commands each API accepts, as a downstream
 | Gate clerk: check a visit in (scan the trailer units), reject at the gate, check out | Gate, `/yard/gate` | yard-management | [Yard flow](./yard-flow.md) |
 | Hostler: claim the next move, see from/to/why/due and the lease, complete it with the scanned place | Hostler, `/yard/hostler` | yard-management | [Yard flow](./yard-flow.md) |
 | Dock operator: trailers at doors, start and complete door work, complete a visiting driver's move | Dock, `/yard/dock` | yard-management | [Yard flow](./yard-flow.md) |
+| Equipment (optional): sign on to a truck, cart or other unit by its label, answer the pre-use checklist, report a defect, sign off at check-out | Station card, `/`, and the checklist, `/equipment/inspection/:code` | equipment-management | [Equipment flow](./equipment-flow.md) |
 | Keep working when the network drops: banner, persisted outbox, replay with the original key | every screen | n/a | [Offline and idempotency](./offline-and-idempotency.md) |
 | Load the app shell with no network | service worker (`public/sw.js`) | n/a | [Offline and idempotency](./offline-and-idempotency.md) |
 
-The four feature folders are `src/features/station`, `src/features/task`,
-`src/features/receiving` and `src/features/yard`; shared pieces are `ScanInput`, `OfflineBanner`,
+The five feature folders are `src/features/station`, `src/features/task`,
+`src/features/receiving`, `src/features/yard` and `src/features/equipment`; shared pieces are `ScanInput`, `OfflineBanner`,
 `NoticeBar`, `LeaseCountdown` and `Barcode128` under `src/components`.
 
 ## What it owns, and what it does not

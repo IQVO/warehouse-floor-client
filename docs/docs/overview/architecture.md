@@ -85,7 +85,8 @@ fetch("/api/<context>/...")  ---->  Kong  ---->  owning context
 ## Routes
 
 Defined in `src/App.tsx` inside `Layout`, which renders the ui-kit `AppShell`,
-the `OfflineBanner` and the `NoticeBar` above every screen.
+the `OfflineBanner`, the `NoticeBar` and the `EquipmentNotice` above every screen. `EquipmentProvider` is mounted inside
+`StationProvider`; the equipment card is on the station screen (`/`).
 
 | Path | Screen | Feature |
 |---|---|---|
@@ -96,6 +97,7 @@ the `OfflineBanner` and the `NoticeBar` above every screen.
 | `/yard/gate` | `GateScreen` | yard |
 | `/yard/hostler` | `HostlerScreen` | yard |
 | `/yard/dock` | `DockScreen` | yard |
+| `/equipment/inspection/:code` | `InspectionScreen` | equipment |
 | `*` | `NotFoundScreen` | app |
 
 `OutboxReplay` (in `App.tsx`) attaches connectivity to the window and starts

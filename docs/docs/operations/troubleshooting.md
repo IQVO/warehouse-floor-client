@@ -30,6 +30,19 @@ table in [API contract](/docs/ecosystem/api-contract).
 | "This task was already completed" after tapping Complete | the first completion reached the service but its answer was lost; the replay got `409 task-already-completed`, which the client treats as success | none needed | pull the next task |
 | "You no longer hold this task" | the lease ran out, or another station took the task (`task-not-claimed`, `task-not-owner`, `task-not-found`); the client drops the held task | `lease-renewals` failing in the Network tab before it | pull the next task; check that renewal is not blocked (see lease rows below) |
 
+## Equipment
+
+| Symptom | Likely cause | Check | Fix |
+|---|---|---|---|
+| "Equipment sign-on is not set up here." on a scan | the edge has no route for `/api/equipment-management` (Kong registration is warehouse-infra's, not done yet), or the service is not deployed | Network tab: the unit read answers `404` with no problem document | register the route; until then operators work without equipment. In dev, check `FLOOR_API_TARGET` points at the stub (`make stub-api`) |
+| "The next task needs equipment this station does not hold." on Pull work | the claim answered `409 equipment-required`: the task needs a capability the occupant's sign-on does not grant | Network tab: `task-claims` answer; whether the card says "Signed on" | sign on to a suitable unit (scan its label), then pull work again. If already signed on, the unit does not grant it: ask the lead. A claim right after a sign-on is asked again once after 3 s (the producer's event may be late) |
+| "Your task went back to the pool because ... is no longer in service" | the unit left service (or the sign-on ended) and the next lease renewal answered `task-not-claimed`; the client read the session and found it ended | Network tab: `GET /equipment-sessions/{id}` shows `ENDED` and its `ended_reason` | sign on to another unit and pull work again |
+| A unit scan says "does not look like an equipment label" or "product or carton barcode" | the label is not a unit code (1-32 characters of letters, digits, `.`, `_`, `-`), or it is a GS1 barcode | the label text | scan the label on the unit, or pick from the list. A unit code of only digits that is also a valid GTIN or SSCC cannot be scanned |
+| The card asks for a "Site code" | the station's location code has no site segment (it needs at least two parts, `WH1-...`) | station card shows the location | enter the site once, or register the station again with its location code |
+| "Your sign-on could not be sent" | sign-on and the pre-use check are online only: offline or a lost request is not queued | `wfc.outbox.v1` holds no equipment entry for them | scan again when the connection is back; a sign-on whose answer may have been lost is reconciled first, so it never signs on twice |
+| "Your sign-off is saved on this device" does not clear | the sign-off waits behind an older undelivered command in the outbox (first in, first out), or the edge answers `5xx` | `wfc.outbox.v1`: first entry, `attempts`, `path` | fix the edge; "Retry now" replays. The check-out was saved behind it on purpose |
+| A unit shows as yours on the server but the card shows nothing | the device lost `wfc.equipment.v1` (site data cleared) | `GET /sites/{site}/equipment-sessions?associate_id=...&status=ACTIVE` | sign off from another screen or let the session cap end it; signing on again to the same unit gives the session that exists |
+
 ## Station and lease
 
 | Symptom | Likely cause | Check | Fix |

@@ -162,9 +162,18 @@ FLOOR_API_TARGET=http://localhost:8787 npm run dev            # :5174
 ```
 
 The stub implements stations, `task-claims`, `lease-renewals`, `completions`, queue
-depth and the receiving endpoints (receipts, scans, close, carton label) with
+depth, the receiving endpoints (receipts, scans, close, carton label), the yard and
+equipment-management (units, the pre-use checklist, sign-on, the defect report, sign-off) with
 the same Idempotency-Key rules as the specs. It does **not** implement the
 pick-scan (`POST /tasks/{id}/scans`) or `case-breaks` endpoints.
+
+### Equipment sign-on on a deployed build
+
+The equipment card calls `/api/equipment-management`. Kong does not route it until warehouse-infra registers the service, so a
+deployed build answers the gateway's 404 and the card says "Equipment sign-on is not set up here." Nothing else is
+affected: a station that never signs on makes no equipment request, and the floor works as before. When the route exists, nothing in
+this repo changes (no variable). A task that needs equipment is refused at the claim with `equipment-required` until the
+operator has signed on; the operator's own words are in [Equipment flow](/docs/overview/equipment-flow).
 
 ## Observability
 

@@ -28,7 +28,11 @@ Code: `src/features/station/StationScreen.tsx`, state in
    do (shown as a calm "nothing waiting", not an error), or
    `404 station-not-found` when the station is not registered (for example the
    service restarted). A successful claim navigates to `/task`.
-4. **Check out.** Disabled while a task is held.
+4. **Equipment** (optional). An occupied station can sign on to a truck, cart or other unit, answer its pre-use check and
+   report a defect; see [Equipment flow](./equipment-flow.md). The claim can answer `409 equipment-required` (the next
+   task needs equipment this station does not hold), shown in words with what to do.
+5. **Check out.** Disabled while a task is held. While an equipment session is held the button reads "Sign off, then
+   check out" and sends the sign-off first.
 
 While the station is registered and a task is held, the station screen shows a
 "Go to the task" link instead of the pull buttons.
