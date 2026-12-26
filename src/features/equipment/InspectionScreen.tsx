@@ -129,7 +129,7 @@ export function InspectionScreen() {
         {checklist.items.map((item) => {
           const options: Answer[] = item.allow_not_applicable ? ["OK", "DEFECT", "NOT_APPLICABLE"] : ["OK", "DEFECT"];
           return (
-            <fieldset key={item.item_code} className="floor-field">
+            <fieldset key={item.item_code} className="floor-checklist">
               <legend>
                 {item.text}
                 {item.required ? "" : " (optional)"}

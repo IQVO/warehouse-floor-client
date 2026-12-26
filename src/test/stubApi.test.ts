@@ -339,3 +339,139 @@ describe("stub-api: yard-management", () => {
     expect(problemSlug(late.json)).toBe("not-lease-holder");
   });
 });
+
+const E = "/api/equipment-management";
+const F = "/api/fulfillment-execution";
+const EQUIPMENT_REQUIRED = {
+  unit: ["unit_id", "site", "unit_code", "type_code", "status", "version"],
+  session: ["session_id", "unit_id", "site", "unit_code", "type_code", "associate_id", "capabilities", "status", "started_at", "version"],
+  checklist: ["template_id", "version", "title", "items", "published_at"],
+  inspection: ["inspection_id", "unit_id", "site", "template_id", "template_version", "associate_id", "answers", "result", "failed_item_codes", "advisory_item_codes", "recorded_at", "unit_code", "unit_status", "unit_version"],
+};
+const OK_ANSWERS = { horn: "OK", brakes: "NOT_APPLICABLE", mirror: "OK" };
+const signOn = (code: string, associate: string, key?: string) => call(stub, "POST", `${E}/sites/WH1/equipment-units/${code}/sessions`, { associate_id: associate, station_id: "station-1" }, key);
+const inspect = (code: string, body: object) => call(stub, "POST", `${E}/sites/WH1/equipment-units/${code}/inspections`, { associate_id: "worker-42", template_version: 1, ...body });
+
+describe("stub-api: equipment-management", () => {
+  it("serves the producer's reads: types, units by status, a unit, the checklist version", async () => {
+    await call(stub, "POST", "/__stub/reset");
+    const types = await call(stub, "GET", `${E}/equipment-types?limit=500`);
+    expect(types.json.items.map((t: { code: string }) => t.code)).toEqual(["pallet-jack", "reach-truck"]);
+    const ready = await call(stub, "GET", `${E}/sites/WH1/equipment-units?status=AVAILABLE&limit=500`);
+    expect(ready.json.items.map((u: { unit_code: string }) => u.unit_code)).toEqual(["PJ-01", "PJ-02"]);
+    expect(has(ready.json.items[0], EQUIPMENT_REQUIRED.unit)).toBe(true);
+    const rt = await call(stub, "GET", `${E}/sites/WH1/equipment-units/RT-01`);
+    expect(rt.json).toMatchObject({ status: "AWAITING_INSPECTION", type_code: "reach-truck" });
+    expect((await call(stub, "GET", `${E}/sites/WH1/equipment-units/RT-99`)).json).toMatchObject({ status: "OUT_OF_SERVICE", out_of_service: { reason: "REPAIR" } });
+    const list = await call(stub, "GET", `${E}/equipment-checklist-templates/pre-use/versions/1`);
+    expect(has(list.json, EQUIPMENT_REQUIRED.checklist)).toBe(true);
+    expect(list.json.items).toHaveLength(3);
+    expect(problemSlug((await call(stub, "GET", `${E}/sites/WH1/equipment-units/NOPE`)).json)).toBe("not-found");
+    expect(problemSlug((await call(stub, "GET", `${E}/sites/WH1/equipment-units?status=HAUNTED`)).json)).toBe("invalid-query");
+    expect(problemSlug((await call(stub, "GET", `${E}/nothing`)).json)).toBe("not-found");
+  });
+
+  it("signs an associate on, replays the stored answer for a repeated key, and answers the producer's refusals", async () => {
+    await call(stub, "POST", "/__stub/reset");
+    const first = await signOn("PJ-01", "worker-42", "key-so-1");
+    expect(first.status).toBe(201);
+    expect(has(first.json, EQUIPMENT_REQUIRED.session)).toBe(true);
+    expect(first.json).toMatchObject({ unit_code: "PJ-01", status: "ACTIVE", station_id: "station-1", capabilities: expect.arrayContaining(["access:FLOOR", "equip:pallet-jack"]) });
+    const replay = await signOn("PJ-01", "worker-42", "key-so-1");
+    expect(replay.headers.get("idempotency-replayed")).toBe("true");
+    expect(replay.json.session_id).toBe(first.json.session_id);
+    // The same associate on the same unit under another key: the session that exists, nothing written.
+    const again = await signOn("PJ-01", "worker-42");
+    expect(again.status).toBe(200);
+    expect(again.json.session_id).toBe(first.json.session_id);
+
+    expect(problemSlug((await signOn("PJ-01", "worker-43")).json)).toBe("unit-in-use");
+    expect(problemSlug((await signOn("PJ-02", "worker-42")).json)).toBe("associate-already-signed-on");
+    expect(problemSlug((await signOn("CH-01", "worker-43")).json)).toBe("unit-not-available");
+    expect(problemSlug((await signOn("RT-99", "worker-43")).json)).toBe("unit-out-of-service");
+    expect(problemSlug((await signOn("RT-01", "worker-43")).json)).toBe("inspection-required");
+    expect(problemSlug((await signOn("NOPE", "worker-43")).json)).toBe("not-found");
+    expect((await call(stub, "POST", `${E}/sites/WH1/equipment-units/PJ-02/sessions`, { associate_id: "" })).status).toBe(422);
+    expect((await call(stub, "POST", `${E}/sites/WH1/equipment-units/PJ-02/sessions`, { associate_id: "w", extra: 1 })).status).toBe(400);
+
+    const mine = await call(stub, "GET", `${E}/sites/WH1/equipment-sessions?associate_id=worker-42&status=ACTIVE&limit=500`);
+    expect(mine.json.items).toHaveLength(1);
+    expect((await call(stub, "GET", `${E}/equipment-sessions/${first.json.session_id}`)).json.status).toBe("ACTIVE");
+  });
+
+  it("runs the pre-use check: a pass opens the unit for a sign-on, a fail takes it out of service, a bad answer is refused", async () => {
+    await call(stub, "POST", "/__stub/reset");
+    expect(problemSlug((await inspect("RT-01", { template_version: 2, answers: OK_ANSWERS })).json)).toBe("template-version-stale");
+    expect(problemSlug((await inspect("RT-01", { answers: { horn: "OK" } })).json)).toBe("required-item-unanswered");
+    expect(problemSlug((await inspect("RT-01", { answers: { ...OK_ANSWERS, wheel: "OK" } })).json)).toBe("unknown-item");
+    expect(problemSlug((await inspect("RT-01", { answers: { ...OK_ANSWERS, horn: "NOT_APPLICABLE" } })).json)).toBe("not-applicable-not-allowed");
+    expect(problemSlug((await inspect("RT-01", { answers: { ...OK_ANSWERS, horn: "FINE" } })).json)).toBe("invalid-answer");
+    expect(problemSlug((await inspect("PJ-01", { answers: OK_ANSWERS })).json)).toBe("inspection-not-required");
+
+    const pass = await inspect("RT-01", { answers: OK_ANSWERS });
+    expect(pass.status).toBe(201);
+    expect(has(pass.json, EQUIPMENT_REQUIRED.inspection)).toBe(true);
+    expect(pass.json).toMatchObject({ result: "PASS", failed_item_codes: [], unit_status: "AVAILABLE" });
+    expect(pass.json.valid_until).toBeTruthy();
+    const on = await signOn("RT-01", "worker-42");
+    expect(on.status).toBe(201);
+    expect(on.json.capabilities).toContain("access:LIFT_HIGH");
+
+    await call(stub, "POST", "/__stub/reset");
+    const fail = await inspect("RT-01", { answers: { ...OK_ANSWERS, horn: "DEFECT", mirror: "DEFECT" } });
+    expect(fail.status).toBe(201);
+    expect(fail.json).toMatchObject({ result: "FAIL", failed_item_codes: ["horn"], advisory_item_codes: ["mirror"], unit_status: "OUT_OF_SERVICE" });
+    expect((await call(stub, "GET", `${E}/sites/WH1/equipment-units/RT-01`)).json).toMatchObject({ status: "OUT_OF_SERVICE", out_of_service: { reason: "FAILED_INSPECTION" } });
+    expect(problemSlug((await inspect("RT-01", { answers: OK_ANSWERS })).json)).toBe("unit-out-of-service");
+  });
+
+  it("signs off by session id (an ended session is answered as stored, never 409) and ends a session with a defect report", async () => {
+    await call(stub, "POST", "/__stub/reset");
+    const s = (await signOn("PJ-01", "worker-42")).json;
+    const off = await call(stub, "POST", `${E}/equipment-sessions/${s.session_id}/sign-offs`);
+    expect(off.status).toBe(200);
+    expect(off.json).toMatchObject({ status: "ENDED", ended_reason: "OPERATOR" });
+    expect((await call(stub, "GET", `${E}/sites/WH1/equipment-units/PJ-01`)).json.status).toBe("AVAILABLE");
+    const again = await call(stub, "POST", `${E}/equipment-sessions/${s.session_id}/sign-offs`, { reason_code: "SUPERVISOR" });
+    expect(again.status).toBe(200);
+    expect(again.json.ended_reason).toBe("OPERATOR");
+    expect(problemSlug((await call(stub, "POST", `${E}/equipment-sessions/nope/sign-offs`)).json)).toBe("not-found");
+    expect(problemSlug((await call(stub, "POST", `${E}/equipment-sessions/${s.session_id}/sign-offs`, { reason_code: "SESSION_EXPIRED" })).json)).toBe("invalid-reason-code");
+
+    expect(problemSlug((await call(stub, "POST", `${E}/sites/WH1/equipment-units/PJ-01/defect-reports`)).json)).toBe("illegal-transition");
+    const t = (await signOn("PJ-01", "worker-42")).json;
+    const report = await call(stub, "POST", `${E}/sites/WH1/equipment-units/PJ-01/defect-reports`);
+    expect(report.json).toMatchObject({ status: "OUT_OF_SERVICE", out_of_service: { reason: "DEFECT_REPORTED" } });
+    expect((await call(stub, "GET", `${E}/equipment-sessions/${t.session_id}`)).json).toMatchObject({ status: "ENDED", ended_reason: "UNIT_OUT_OF_SERVICE" });
+  });
+
+  it("refuses a claim for a task that needs equipment until the occupant's sign-on grants it, and puts the task back when the sign-on ends", async () => {
+    await call(stub, "POST", "/__stub/reset");
+    await call(stub, "POST", `${F}/stations`, { stationId: "station-1", capabilities: ["pick"], locationCode: "WH1-STOR-AMB-A07-01-01-A" });
+    await call(stub, "POST", `${F}/stations/station-1/check-ins`, { occupantId: "worker-42" });
+    await call(stub, "POST", "/__stub/tasks", { id: "t-lift", type: "RELOCATE", cpt: "2026-01-01T10:00:00Z", requiredCapabilities: [], needsEquipment: ["access:LIFT_HIGH"] });
+    const refused = await call(stub, "POST", `${F}/stations/station-1/task-claims`, { taskType: "RELOCATE" });
+    expect(refused.status).toBe(409);
+    expect(problemSlug(refused.json)).toBe("equipment-required");
+    expect(refused.json.detail).toContain("access:LIFT_HIGH");
+
+    // A pallet jack does not grant it; a reach truck does.
+    await signOn("PJ-01", "worker-42");
+    expect(problemSlug((await call(stub, "POST", `${F}/stations/station-1/task-claims`, { taskType: "RELOCATE" })).json)).toBe("equipment-required");
+    await call(stub, "POST", "/__stub/equipment-unit", { unit: "PJ-01", status: "AVAILABLE" });
+    await inspect("RT-01", { answers: OK_ANSWERS });
+    const on = (await signOn("RT-01", "worker-42")).json;
+    const claimed = await call(stub, "POST", `${F}/stations/station-1/task-claims`, { taskType: "RELOCATE" });
+    expect(claimed.status).toBe(200);
+    expect(claimed.json.id).toBe("t-lift");
+    expect("needsEquipment" in claimed.json).toBe(false);
+
+    // The unit goes out of service: its session ends, the task goes back to the pool, and the next renewal says so.
+    await call(stub, "POST", "/__stub/equipment-unit", { unit: "RT-01", status: "OUT_OF_SERVICE", reason: "DAMAGE" });
+    expect((await call(stub, "GET", `${E}/equipment-sessions/${on.session_id}`)).json).toMatchObject({ status: "ENDED", ended_reason: "UNIT_OUT_OF_SERVICE" });
+    const renew = await call(stub, "POST", `${F}/tasks/t-lift/lease-renewals`, { stationId: "station-1" });
+    expect(renew.status).toBe(409);
+    expect(problemSlug(renew.json)).toBe("task-not-claimed");
+    expect((await call(stub, "POST", "/__stub/equipment-unit", { unit: "NOPE", status: "AVAILABLE" })).status).toBe(400);
+  });
+});
