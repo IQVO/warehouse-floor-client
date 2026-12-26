@@ -5,6 +5,7 @@ import { Outbox } from "../lib/outbox";
 import { MemoryStore } from "../lib/storage";
 import { CLAIMABLE_TASK_TYPES, FULFILLMENT_BASE, TASK_TYPES, fulfillmentApi } from "./fulfillmentExecution";
 import { ANSWERS, EQUIPMENT_BASE, OUT_OF_SERVICE_REASONS, SESSION_END_REASONS, UNIT_STATUSES, equipmentManagementApi, equipmentReads } from "./equipmentManagement";
+import { UNIT_CODE } from "../features/equipment/unitScan";
 import { EQUIPMENT_PROBLEM_CODES } from "./equipmentMessages";
 import { PROBLEM_CODES } from "./problemMessages";
 import { CARTON_DISCREPANCY_KINDS, RECEIVING_BASE, inboundReceivingApi, receivingReads } from "./inboundReceiving";
@@ -14,7 +15,7 @@ import {
 import { buildCheckIn, buildReject, emptyCheckIn, emptyReject, emptyTrailer } from "../features/yard/checkInRules";
 import { buildScanRequest } from "../features/receiving/scanToRequest";
 import {
-  SERVICES, availableSpecs, componentSchema, enumOf, itemsOf, judgeRequest, loadSpec, propertyOf, requestSchema, specDir, type Json, type SentRequest, type Service, type Spec,
+  SERVICES, availableSpecs, componentSchema, enumOf, itemsOf, judgeRequest, loadSpec, propertyOf, requestSchema, specDir, validateSchema, type Json, type SentRequest, type Service, type Spec,
 } from "../test/openapi";
 
 // API contract: every request this client can send, judged against the producer's OpenAPI document (apis/openapi.yaml
@@ -260,6 +261,14 @@ describe.skipIf(!present.includes("equipment-management") && !required)("API con
   it("every problem slug this build has equipment copy for is named by the spec", () => {
     const text = JSON.stringify(spec().doc);
     for (const slug of EQUIPMENT_PROBLEM_CODES) expect(text, `${slug} is not mentioned anywhere in the spec`).toContain(slug);
+  });
+
+  it("the unit codes the scan field accepts are the spec's UnitCode: same pattern, same length", () => {
+    const unitCode = componentSchema(spec(), "UnitCode");
+    expect(new RegExp(String(unitCode.pattern)).source).toBe(UNIT_CODE.source.replace("{0,31}", "*"));
+    expect(unitCode.maxLength).toBe(32);
+    for (const code of ["RT-01", "a", "A.b_c-9", "x".repeat(32)]) expect(validateSchema(spec(), unitCode, code), code).toEqual([]);
+    for (const code of ["-x", "x".repeat(33), "a b", ""]) expect(validateSchema(spec(), unitCode, code), code).not.toEqual([]);
   });
 
   it("the sign-off takes no reason from this client: the body is optional and the default is the operator's own sign-off", () => {

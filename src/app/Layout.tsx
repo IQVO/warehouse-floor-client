@@ -3,6 +3,7 @@ import { AppShell, NavigationProvider, type NavItem } from "@warehouse/ui-kit";
 import { NoticeBar } from "../components/NoticeBar";
 import { OfflineBanner } from "../components/OfflineBanner";
 import { StuckOutboxBanner } from "../components/StuckOutboxBanner";
+import { EquipmentNotice } from "../features/equipment/EquipmentNotice";
 import { useStation } from "../features/station/stationState";
 import { RouterLink } from "./RouterLink";
 import { SettledNotices } from "./SettledNotices";
@@ -32,6 +33,7 @@ export function Layout() {
           <OfflineBanner />
           <StuckOutboxBanner />
           <NoticeBar />
+          <EquipmentNotice />
           <SettledNotices />
           <Outlet />
         </div>

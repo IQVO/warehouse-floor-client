@@ -137,6 +137,22 @@ export function describeEquipmentProblem(problem: Problem): Message {
   return describeProblem(problem);
 }
 
+/** A read that failed: the producer's problem in words, or the unreachable note. */
+export function describeEquipmentReadFailure(result: { state: "problem"; problem: Problem } | { state: "unreachable" }, what: string): Message {
+  return result.state === "problem"
+    ? describeEquipmentProblem(result.problem)
+    : { tone: "warning", what: `The server could not be reached, so ${what} cannot be shown.`, todo: "Check the connection and try again." };
+}
+
+/** What to say when an online-only command (sign-on, the pre-use check) was not sent: it is not saved, the operator repeats it. */
+export function describeNotSent(what: string, reason: "offline" | "unreachable" | "unavailable"): Message {
+  return {
+    tone: "warning",
+    what: `${what} could not be sent (${reason === "offline" ? "you are offline" : "the server could not be reached"}). Nothing was saved.`,
+    todo: "Check the connection, then do it again.",
+  };
+}
+
 /** Problem slugs this build has copy for (the test asserts the OpenAPI ones are all here). */
 export const EQUIPMENT_PROBLEM_CODES = Object.keys(BY_CODE);
 
