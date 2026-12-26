@@ -31,7 +31,7 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Decisions',
-      items: ['adr/0001-adopt-fleet-rest-api-guideline'],
+      items: ['adr/0001-adopt-fleet-rest-api-guideline', 'adr/0002-equipment-sign-on-in-the-floor-client'],
     },
   ],
 };
