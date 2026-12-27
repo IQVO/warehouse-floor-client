@@ -13,7 +13,7 @@ test:
 # Accessibility only: axe over every screen state + the floor rules (names, 44px touch targets). See docs/docs/development/testing.md.
 a11y:
 	npm run test:a11y
-# API contract against the producers' OpenAPI (needs fulfillment-execution, inbound-receiving, yard-management checked out beside this repo, or FLOOR_SPEC_DIR=<dir>).
+# API contract against the producers' OpenAPI (needs fulfillment-execution, inbound-receiving, yard-management, equipment-management checked out beside this repo, or FLOOR_SPEC_DIR=<dir>).
 contract:
 	FLOOR_CONTRACT_REQUIRED=1 npm run test:contract
 # Property-based tests only (fast-check), 2000 runs each; FC_RUNS=50000 make prop is the nightly size. See PBT.md.
@@ -51,11 +51,13 @@ dev:
 # Use with: FLOOR_API_TARGET=http://localhost:8787 make dev
 stub-api:
 	npm run stub-api
-# Drive the station flow in headless Chromium against E2E_BASE (default http://localhost:5174).
+# Drive the station, receiving, yard and equipment flows in headless Chromium against E2E_BASE (default http://localhost:5174).
+# The equipment flow needs the stub started with STUB_LEASE_MS=20000 (a short lease, so the renewal that explains a released task arrives).
 e2e:
 	npm run e2e:station
 	npm run e2e:receiving
 	npm run e2e:yard
+	npm run e2e:equipment
 # Needs the sibling checkout: ../warehouse-ui-kit
 image:
 	docker build --build-context uikit=../warehouse-ui-kit -t warehouse-floor-client .

@@ -2,6 +2,7 @@ import { render } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { AppProviders, AppRoutes } from "../App";
 import { createServices, type Services } from "../app/servicesContext";
+import { EquipmentProvider } from "../features/equipment/EquipmentProvider";
 import { StationProvider } from "../features/station/StationProvider";
 import { STORAGE_KEY, type HeldTask } from "../features/station/stationState";
 import type { Station, Task } from "../api/fulfillmentExecution";
@@ -64,7 +65,9 @@ export function renderApp(harness: Harness, route = "/") {
     <AppProviders services={harness.services}>
       <MemoryRouter initialEntries={[route]}>
         <StationProvider>
-          <AppRoutes />
+          <EquipmentProvider>
+            <AppRoutes />
+          </EquipmentProvider>
         </StationProvider>
       </MemoryRouter>
     </AppProviders>,

@@ -26,8 +26,15 @@
 // check-outs, rejections, trailers, moves, claims, completions, door work; site WH1,
 // seeded hostler move for SEED-TRL-1; read its header for the places and appointments).
 //
+// And for equipment-management under /api/equipment-management (scripts/stub-equipment.mjs: units, the pre-use
+// checklist, sign-on, the defect report, sign-off; site WH1, units RT-01 reach truck awaiting its check, PJ-01 and
+// PJ-02 pallet jacks, CH-01 charging, RT-99 out of service). A task added with "needsEquipment":["access:LIFT_HIGH"]
+// is claimed only by an occupant whose sign-on grants those capabilities: otherwise task-claims answers 409
+// equipment-required. A sign-off, a defect report or a unit leaving service puts such a task back in the pool.
+//
 // Test controls (not part of the real API):
-//   POST /__stub/reset               clear all state, reseed tasks and the yard
+//   POST /__stub/reset               clear all state, reseed tasks, the yard and the equipment
+//   POST /__stub/equipment-unit      {"unit":"RT-01","status":"OUT_OF_SERVICE","reason":"REPAIR"}: set a unit's state
 //   POST /__stub/yard-policy         site yard policy, merged: {"sealMismatchAction":"REJECT"|"FLAG",
 //                                    "minimumSealClass":null|"I"|"S"|"H", "suspendedCarrierAction":"NONE"|"FLAG"|"REJECT"}
 //                                    (suspended carrier of the stub: SCAC SUSP; see scripts/stub-yard.mjs)
@@ -35,6 +42,7 @@
 //   POST /__stub/drop-next-response  apply the next command, then cut the connection before answering
 //   GET  /__stub/log                 every command received (method, path, key, body, replayed)
 import { createServer } from "node:http";
+import { createEquipmentStub, EQUIPMENT } from "./stub-equipment.mjs";
 import { createYardStub, YARD } from "./stub-yard.mjs";
 
 const PORT = Number(process.env.STUB_PORT ?? 8787);
@@ -44,6 +52,7 @@ const ERR = "https://errors.fulfillment-execution.warehouse-systems.dev";
 const IR = "/api/inbound-receiving";
 const IR_ERR = "https://errors.inbound-receiving.warehouse-systems.dev";
 const yard = createYardStub({ send: (...a) => send(...a), leaseMs: LEASE_MS });
+const equipment = createEquipmentStub({ send: (...a) => send(...a), onSessionEnded: (associateId) => releaseEquipmentTasks(associateId) });
 const CASE_UNITS = 12;
 const SSCC_CARTONS = {
   "340123450000000017": { kind: "HOMOGENEOUS_CASE", contents: [{ lineNo: 1, sku: "SKU-1", gtin: "03041090004827", qty: 20 }] },
@@ -111,6 +120,20 @@ const book = (r, sku, qty) => {
   const line = r.lines.find((l) => l.sku === sku);
   if (line) line.receivedGood += qty;
 };
+
+/** A task that needs equipment goes back to the pool when its holder's sign-on ends (what fulfillment-execution does on an equipment event). */
+function releaseEquipmentTasks(associateId) {
+  for (const s of stations.values()) {
+    if (s.occupant !== associateId) continue;
+    for (const t of tasks.values()) {
+      if (t.status === "CLAIMED" && t.leaseStationId === s.id && (t.needsEquipment ?? []).length > 0) {
+        t.status = "PENDING";
+        delete t.leaseStationId;
+        delete t.leaseExpiry;
+      }
+    }
+  }
+}
 
 function handleReceiving(path, method, body, res) {
   if (method === "GET" && path === `${IR}/receipts`) return send(res, 200, { items: [receiptView(receipt)] });
@@ -191,6 +214,7 @@ function handleReceiving(path, method, body, res) {
 function handle(path, method, body, res, query) {
   const instance = path;
   if (path.startsWith(`${YARD}/`)) return yard.handle(path, method, body, res, query);
+  if (path.startsWith(`${EQUIPMENT}/`)) return equipment.handle(path, method, body, res, query);
   if (path.startsWith(`${IR}/`)) return handleReceiving(path, method, body, res);
   if (method === "POST" && path === `${BASE}/stations`) {
     if (!body?.stationId || !Array.isArray(body.capabilities) || body.capabilities.length === 0) {
@@ -219,11 +243,14 @@ function handle(path, method, body, res, query) {
     }
     const wanted = body?.taskType;
     if (!wanted) return problem(res, 400, "invalid-request", "The request is malformed or missing a required field", "taskType is required", instance);
-    const candidates = [...tasks.values()]
+    const open = [...tasks.values()]
       .filter((t) => t.type === wanted && (t.status === "PENDING" || (t.status === "CLAIMED" && !leaseActive(t))))
       .filter((t) => (t.requiredCapabilities ?? []).every((c) => s.capabilities.includes(c)))
       .sort((a, b) => Date.parse(a.cpt ?? 0) - Date.parse(b.cpt ?? 0));
-    const t = candidates[0];
+    // A task that needs equipment is for an occupant whose sign-on grants it; for the others the answer is equipment-required, not no-claimable-task.
+    const granted = equipment.grantsOf(s.occupant);
+    const t = open.filter((x) => (x.needsEquipment ?? []).every((c) => granted.includes(c)))[0];
+    if (!t && open.length > 0) return problem(res, 409, "equipment-required", "The next task needs equipment this station does not hold", `usecases: the next task needs equipment this station does not hold: ${(open[0].needsEquipment ?? []).join(", ")}`, instance);
     if (!t) return problem(res, 409, "no-claimable-task", "No claimable task for station capabilities", "usecases: no claimable task for station capabilities", instance);
     t.status = "CLAIMED";
     t.leaseStationId = s.id;
@@ -286,8 +313,8 @@ createServer((req, res) => {
 
     if (path.startsWith("/__stub/")) {
       if (path === "/__stub/log") return send(res, 200, log);
-      if (path === "/__stub/reset") return (seed(), yard.reset(), send(res, 204));
-      if (yard.control(path, body, res)) return;
+      if (path === "/__stub/reset") return (seed(), yard.reset(), equipment.reset(), send(res, 204));
+      if (yard.control(path, body, res) || equipment.control(path, body, res)) return;
       if (path === "/__stub/drop-next-response") return ((dropNext = true), send(res, 204));
       if (path === "/__stub/tasks") {
         tasks.set(body.id, { status: "PENDING", fragile: false, giftWrap: false, ...body });
@@ -329,4 +356,4 @@ createServer((req, res) => {
     }
     return handle(path, req.method ?? "GET", body, res, url.searchParams);
   });
-}).listen(PORT, () => console.log(`stub fulfillment-execution on http://localhost:${PORT}${BASE} (also inbound-receiving and yard-management; lease ${LEASE_MS} ms)`));
+}).listen(PORT, () => console.log(`stub fulfillment-execution on http://localhost:${PORT}${BASE} (also inbound-receiving, yard-management and equipment-management; lease ${LEASE_MS} ms)`));

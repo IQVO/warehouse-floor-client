@@ -161,12 +161,21 @@ const BY_CODE: Record<string, Message> = {
     what: "The storage system could not be reached to break the case. Nothing was changed.",
     todo: "Try again in a moment. The task is still yours.",
   },
+  // ---- POST /stations/{id}/task-claims: a task this station's occupant cannot do without equipment ----
+  "equipment-required": {
+    tone: "warning",
+    what: "The next task needs equipment this station does not hold.",
+    todo: "Sign on to a suitable unit (scan its label), then pull work again. If you are already signed on, ask your lead.",
+  },
   "internal-error": {
     tone: "danger",
     what: "The server hit an unexpected error.",
     todo: `Try again in a moment. ${CALL_LEAD}`,
   },
 };
+
+/** Problem slugs this build has copy for (the test asserts the ones the screens meet are all here). */
+export const PROBLEM_CODES = Object.keys(BY_CODE);
 
 /** The service's category title as a sentence; a title that is blank or only dots says nothing, so it gets the plain wording. */
 function refusedTitle(title: string): string {

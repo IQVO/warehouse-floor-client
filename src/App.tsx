@@ -4,6 +4,8 @@ import { Layout } from "./app/Layout";
 import { NotFoundScreen } from "./app/NotFoundScreen";
 import { ServicesProvider } from "./app/ServicesProvider";
 import { createServices, useServices, type Services } from "./app/servicesContext";
+import { EquipmentProvider } from "./features/equipment/EquipmentProvider";
+import { InspectionScreen } from "./features/equipment/InspectionScreen";
 import { StationProvider } from "./features/station/StationProvider";
 import { StationScreen } from "./features/station/StationScreen";
 import { ReceivingListScreen } from "./features/receiving/ReceivingListScreen";
@@ -20,6 +22,7 @@ export function AppRoutes() {
       <Route element={<Layout />}>
         <Route index element={<StationScreen />} />
         <Route path="task" element={<TaskScreen />} />
+        <Route path="equipment/inspection/:code" element={<InspectionScreen />} />
         <Route path="receiving" element={<ReceivingListScreen />} />
         <Route path="receiving/:receiptId" element={<ReceivingScreen />} />
         <Route path="yard/gate" element={<GateScreen />} />
@@ -59,7 +62,9 @@ export function App({ services }: { services?: Services }) {
     <AppProviders services={s}>
       <BrowserRouter>
         <StationProvider>
-          <AppRoutes />
+          <EquipmentProvider>
+            <AppRoutes />
+          </EquipmentProvider>
         </StationProvider>
       </BrowserRouter>
     </AppProviders>

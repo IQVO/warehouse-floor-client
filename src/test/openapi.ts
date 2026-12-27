@@ -4,12 +4,12 @@ import Ajv, { type ValidateFunction } from "ajv";
 import { parse } from "yaml";
 
 /**
- * Support for the API contract tests: loads a producer's OpenAPI document (3.0.x) and judges one request of this
+ * Support for the API contract tests: loads a producer's OpenAPI document (3.0.x or 3.1.x) and judges one request of this
  * client against it. A request is judged on what the producer publishes, not on what this client believes:
  *   - the route exists (method + path template; a literal segment wins over a `{param}`),
  *   - every query parameter is declared, required ones are present, values fit their schema,
  *   - the JSON body fits the request schema (unknown fields are refused where the spec closes the object with
- *     `additionalProperties: false`, as inbound-receiving does; fulfillment-execution and yard-management leave theirs open),
+ *     `additionalProperties: false`, as inbound-receiving and equipment-management do; fulfillment-execution and yard-management leave theirs open),
  *   - there is a body exactly when the operation has a request body,
  *   - every header the operation requires is sent, with a value that fits its schema (Idempotency-Key: 1-128 printable ASCII).
  * Where the specs live: `FLOOR_SPEC_DIR` (default: the parent directory, beside this repo), laid out as
@@ -27,7 +27,7 @@ export interface Operation {
   parameters: Json[];
 }
 
-export const SERVICES = ["fulfillment-execution", "inbound-receiving", "yard-management"] as const;
+export const SERVICES = ["fulfillment-execution", "inbound-receiving", "yard-management", "equipment-management"] as const;
 export type Service = (typeof SERVICES)[number];
 
 export function specDir(env: Record<string, string | undefined> = process.env): string {

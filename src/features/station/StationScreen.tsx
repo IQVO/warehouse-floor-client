@@ -4,6 +4,8 @@ import { Card } from "@warehouse/ui-kit";
 import { CLAIMABLE_TASK_TYPES, type TaskType } from "../../api/fulfillmentExecution";
 import { usePendingCommands } from "../../app/servicesContext";
 import { ScanInput } from "../../components/ScanInput";
+import { EquipmentCard } from "../equipment/EquipmentCard";
+import { useEquipment } from "../equipment/equipmentState";
 import { parseCapabilities } from "./parseCapabilities";
 import { useStation } from "./stationState";
 
@@ -13,6 +15,7 @@ export function StationScreen() {
   const { station, occupantId, held, busy, checkIn, checkOut, claimNext, register } = useStation();
   const pending = usePendingCommands();
   const navigate = useNavigate();
+  const { session, signOff, rememberPull } = useEquipment();
 
   if (station === null) {
     return <RegisterCard onRegister={register} busy={busy === "register"} />;
@@ -22,8 +25,18 @@ export function StationScreen() {
   const checkInPending = pending.some((e) => e.kind === "check-in");
 
   async function pull(type: TaskType) {
+    rememberPull(type);
     const result = await claimNext(type);
     if (result.ok) void navigate("/task");
+  }
+
+  /** Two contexts, two calls: the sign-off first (saved if the network is down), then the existing check-out behind it. */
+  async function checkOutNow() {
+    if (session !== null) {
+      const ended = await signOff();
+      if (!ended.ok && !ended.queued) return;
+    }
+    await checkOut();
   }
 
   return (
@@ -84,14 +97,15 @@ export function StationScreen() {
               <p className="floor-muted">Pack, SLAM and put-wall work are not available in this version.</p>
             </Card>
           )}
+          <EquipmentCard />
           <Card title="Check out">
             <button
               type="button"
               className="floor-btn floor-btn--xl"
               disabled={held !== null || busy === "check-out"}
-              onClick={() => void checkOut()}
+              onClick={() => void checkOutNow()}
             >
-              Check out
+              {session === null ? "Check out" : "Sign off, then check out"}
             </button>
             {held !== null && <p className="floor-muted">Finish your task before checking out.</p>}
           </Card>

@@ -244,7 +244,7 @@ interface Page<T> {
 export const YARD_LIST_MAX_PAGES = 10;
 
 /** Every item of a keyset-paged list: follows `nextCursor` until it is absent (STANDARD 5.2). */
-async function listAll<T>(path: string, query: Record<string, string | undefined>, fetchFn?: typeof fetch): Promise<ReadResult<T[]>> {
+export async function listAll<T>(path: string, query: Record<string, string | undefined>, fetchFn?: typeof fetch): Promise<ReadResult<T[]>> {
   const items: T[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < YARD_LIST_MAX_PAGES; page++) {

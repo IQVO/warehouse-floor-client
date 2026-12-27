@@ -4,6 +4,10 @@ import { Connectivity } from "../lib/connectivity";
 import { Outbox } from "../lib/outbox";
 import { MemoryStore } from "../lib/storage";
 import { CLAIMABLE_TASK_TYPES, FULFILLMENT_BASE, TASK_TYPES, fulfillmentApi } from "./fulfillmentExecution";
+import { ANSWERS, EQUIPMENT_BASE, OUT_OF_SERVICE_REASONS, SESSION_END_REASONS, UNIT_STATUSES, equipmentManagementApi, equipmentReads } from "./equipmentManagement";
+import { UNIT_CODE } from "../features/equipment/unitScan";
+import { EQUIPMENT_PROBLEM_CODES } from "./equipmentMessages";
+import { PROBLEM_CODES } from "./problemMessages";
 import { CARTON_DISCREPANCY_KINDS, RECEIVING_BASE, inboundReceivingApi, receivingReads } from "./inboundReceiving";
 import {
   LOAD_STATES, PURPOSES, REJECTION_REASONS, SEAL_CLASSES, TRAILER_KINDS, YARD_BASE, yardManagementApi, yardReads, type CheckInRequest,
@@ -11,11 +15,11 @@ import {
 import { buildCheckIn, buildReject, emptyCheckIn, emptyReject, emptyTrailer } from "../features/yard/checkInRules";
 import { buildScanRequest } from "../features/receiving/scanToRequest";
 import {
-  SERVICES, availableSpecs, componentSchema, enumOf, itemsOf, judgeRequest, loadSpec, propertyOf, requestSchema, specDir, type Json, type SentRequest, type Service, type Spec,
+  SERVICES, availableSpecs, componentSchema, enumOf, itemsOf, judgeRequest, loadSpec, propertyOf, requestSchema, specDir, validateSchema, type Json, type SentRequest, type Service, type Spec,
 } from "../test/openapi";
 
 // API contract: every request this client can send, judged against the producer's OpenAPI document (apis/openapi.yaml
-// of fulfillment-execution, inbound-receiving, yard-management; see src/test/openapi.ts for where they are read from).
+// of fulfillment-execution, inbound-receiving, yard-management, equipment-management; see src/test/openapi.ts for where they are read from).
 // The client is a Conformist: when a producer changes the contract, this is the test that says so, before an operator does.
 //
 // CI (job `api-contract`) checks the producers out beside this repo and sets FLOOR_CONTRACT_REQUIRED=1, so a missing
@@ -23,7 +27,7 @@ import {
 
 const required = process.env.FLOOR_CONTRACT_REQUIRED === "1";
 const present = availableSpecs();
-const BASES: Record<Service, string> = { "fulfillment-execution": FULFILLMENT_BASE, "inbound-receiving": RECEIVING_BASE, "yard-management": YARD_BASE };
+const BASES: Record<Service, string> = { "fulfillment-execution": FULFILLMENT_BASE, "inbound-receiving": RECEIVING_BASE, "yard-management": YARD_BASE, "equipment-management": EQUIPMENT_BASE };
 
 if (required) {
   describe("producer specs are present (FLOOR_CONTRACT_REQUIRED=1)", () => {
@@ -50,6 +54,7 @@ type Device = ReturnType<typeof device>;
 
 const T = (unitNumber: string, extra: Json = {}) => ({ unitNumber, kind: "DRY_VAN", loadState: "LOADED", ...extra });
 const ID = "20260101T120000.000000000";
+const SESSION = "0194f3c2-7b1a-7c3e-aa5d-000000000001";
 
 function check(over: Partial<CheckInRequest>): CheckInRequest {
   return { siteId: "WH1", carrier: "Acme Freight", tractorPlate: "ABC1234", purpose: "DROP", ...over } as CheckInRequest;
@@ -92,6 +97,13 @@ const COMMANDS: Record<Service, Record<string, (d: Device) => Promise<unknown>>>
     "complete door work, load state left to the service": (d) => yardManagementApi(d.runner).completeDoorWork("trl-1"),
     ...Object.fromEntries(LOAD_STATES.map((s) => [`complete door work: ${s}`, (d: Device) => yardManagementApi(d.runner).completeDoorWork("trl-1", s)])),
   },
+  "equipment-management": {
+    "sign on from a station": (d) => equipmentManagementApi(d.runner).signOn("WH1", "RT-01", "worker-42", "station-1"),
+    "sign on without a station": (d) => equipmentManagementApi(d.runner).signOn("WH1", "RT-01", "worker-42"),
+    "pre-use inspection, every answer": (d) => equipmentManagementApi(d.runner).submitInspection("WH1", "RT-01", { associate_id: "worker-42", template_version: 1, answers: { horn: "OK", brakes: "DEFECT", mirror: "NOT_APPLICABLE" } }),
+    "sign off": (d) => equipmentManagementApi(d.runner).signOff(SESSION, "RT-01"),
+    "report a defect": (d) => equipmentManagementApi(d.runner).reportDefect("WH1", "RT-01", SESSION),
+  },
 };
 
 /** Every read this client makes. `script` queues answers so a cursor is followed. */
@@ -108,6 +120,15 @@ const READS: Record<Service, Record<string, (d: Device) => Promise<unknown>>> = 
     "list trailers (site, state, unit, location)": (d) => yardReads.listTrailers({ siteId: "WH1", state: "DOCKED", unitNumber: "TRL-1", locationCode: "WH1-DOCK-IN-01" }, d.fetchFn),
     "get a trailer": (d) => yardReads.getTrailer("trl-1", d.fetchFn),
     "list moves (site, state, trailer)": (d) => yardReads.listMoves({ siteId: "WH1", state: "CLAIMED", trailerId: "trl-1" }, d.fetchFn),
+  },
+  "equipment-management": {
+    "get a unit": (d) => equipmentReads.getUnit("WH1", "RT-01", d.fetchFn),
+    "list the available units of a site, following the cursor": (d) => (d.script({ items: [], nextCursor: "c1" }, { items: [] }), equipmentReads.listUnits("WH1", { status: "AVAILABLE" }, d.fetchFn)),
+    "list the types, following the cursor": (d) => (d.script({ items: [], nextCursor: "c1" }, { items: [] }), equipmentReads.listTypes(d.fetchFn)),
+    "get a type": (d) => equipmentReads.getType("reach-truck", d.fetchFn),
+    "get a version of a checklist": (d) => equipmentReads.getChecklist("pre-use", 1, d.fetchFn),
+    "get a session": (d) => equipmentReads.getSession(SESSION, d.fetchFn),
+    "list the active sessions of an associate": (d) => (d.script({ items: [] }), equipmentReads.activeSessions("WH1", "worker-42", d.fetchFn)),
   },
 };
 
@@ -216,5 +237,53 @@ describe.skipIf(!present.includes("fulfillment-execution") && !required)("API co
     // task-claims is therefore never offered for it. If the spec adds it, this test says to revisit that.
     const unlisted = TASK_TYPES.filter((t) => !any.includes(t));
     expect(unlisted).toEqual(any.includes("BREAK_CASE") ? [] : ["BREAK_CASE"]);
+  });
+});
+
+describe.skipIf(!present.includes("equipment-management") && !required)("API contract: equipment value lists and words", () => {
+  const spec = () => loadSpec("equipment-management");
+  const schemaEnum = (name: string) => enumOf(spec(), componentSchema(spec(), name)) ?? [];
+
+  it("the unit statuses, out-of-service reasons, answers and session end reasons this build has words for are the spec's", () => {
+    expect(schemaEnum("UnitStatus")).toEqual(expect.arrayContaining([...UNIT_STATUSES]));
+    expect(schemaEnum("OutOfServiceReason")).toEqual(expect.arrayContaining([...OUT_OF_SERVICE_REASONS]));
+    expect(schemaEnum("Answer")).toEqual(expect.arrayContaining([...ANSWERS]));
+    expect(schemaEnum("SessionEndReason")).toEqual(expect.arrayContaining([...SESSION_END_REASONS]));
+  });
+
+  it("a status, reason or answer the spec lists that the client has no words for is named, so a new value is a decision", () => {
+    expect(schemaEnum("UnitStatus").filter((v) => !UNIT_STATUSES.includes(v as never))).toEqual([]);
+    expect(schemaEnum("OutOfServiceReason").filter((v) => !OUT_OF_SERVICE_REASONS.includes(v as never))).toEqual([]);
+    expect(schemaEnum("Answer").filter((v) => !ANSWERS.includes(v as never))).toEqual([]);
+    expect(schemaEnum("SessionEndReason").filter((v) => !SESSION_END_REASONS.includes(v as never))).toEqual([]);
+  });
+
+  it("every problem slug this build has equipment copy for is named by the spec", () => {
+    const text = JSON.stringify(spec().doc);
+    for (const slug of EQUIPMENT_PROBLEM_CODES) expect(text, `${slug} is not mentioned anywhere in the spec`).toContain(slug);
+  });
+
+  it("the unit codes the scan field accepts are the spec's UnitCode: same pattern, same length", () => {
+    const unitCode = componentSchema(spec(), "UnitCode");
+    expect(new RegExp(String(unitCode.pattern)).source).toBe(UNIT_CODE.source.replace("{0,31}", "*"));
+    expect(unitCode.maxLength).toBe(32);
+    for (const code of ["RT-01", "a", "A.b_c-9", "x".repeat(32)]) expect(validateSchema(spec(), unitCode, code), code).toEqual([]);
+    for (const code of ["-x", "x".repeat(33), "a b", ""]) expect(validateSchema(spec(), unitCode, code), code).not.toEqual([]);
+  });
+
+  it("the sign-off takes no reason from this client: the body is optional and the default is the operator's own sign-off", () => {
+    const body = requestSchema(spec(), "POST", "/equipment-sessions/s-1/sign-offs");
+    expect(body, "sign-off has a JSON body schema").toBeDefined();
+    expect(enumOf(spec(), propertyOf(spec(), body, "reason_code"))).toContain("OPERATOR");
+    expect(requestSchema(spec(), "POST", "/sites/WH1/equipment-units/RT-01/defect-reports"), "the defect report takes no body").toBeUndefined();
+  });
+});
+
+describe.skipIf(!present.includes("fulfillment-execution") && !required)("API contract: the claim refusal for equipment", () => {
+  it("equipment-required is named by fulfillment-execution's spec, and so is every other slug this build has station and task copy for that the spec names", () => {
+    const text = JSON.stringify(loadSpec("fulfillment-execution").doc);
+    expect(text).toContain("/equipment-required");
+    expect(PROBLEM_CODES).toContain("equipment-required");
+    expect(text).toContain("/task-not-claimed");
   });
 });

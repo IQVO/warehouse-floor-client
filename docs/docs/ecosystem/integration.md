@@ -24,6 +24,7 @@ graph LR
   FE["fulfillment-execution<br/>/api/fulfillment-execution"]
   IR["inbound-receiving<br/>/api/inbound-receiving"]
   YM["yard-management<br/>/api/yard-management"]
+  EM["equipment-management<br/>/api/equipment-management"]
   UI["warehouse-ui-kit<br/>(build-time package)"]
 
   Op --> FC
@@ -31,11 +32,13 @@ graph LR
   Kong --> FE
   Kong --> IR
   Kong --> YM
+  Kong --> EM
   UI -.->|"file: dependency"| FC
 ```
 
 Source: `src/api/fulfillmentExecution.ts` (`FULFILLMENT_BASE`),
-`src/api/inboundReceiving.ts` (`RECEIVING_BASE`), `src/api/yardManagement.ts` (`YARD_BASE`), `package.json`,
+`src/api/inboundReceiving.ts` (`RECEIVING_BASE`), `src/api/yardManagement.ts` (`YARD_BASE`),
+`src/api/equipmentManagement.ts` (`EQUIPMENT_BASE`), `package.json`,
 `vite.config.ts`.
 
 | Direction | Peer | Protocol | Used for | In code |
@@ -43,6 +46,7 @@ Source: `src/api/fulfillmentExecution.ts` (`FULFILLMENT_BASE`),
 | Downstream of | fulfillment-execution | REST/JSON through Kong, `application/problem+json` errors | register a station, check in/out, claim the next task, renew its lease, scan-confirm a pick, break a case, complete | `src/api/fulfillmentExecution.ts` |
 | Downstream of | inbound-receiving | REST/JSON through Kong | list and read receipts, receive scans, close a receipt, fetch a carton label | `src/api/inboundReceiving.ts` |
 | Downstream of | yard-management | REST/JSON through Kong | gate check-in/out/rejection, claim and complete yard moves, door work, list visits, trailers and moves | `src/api/yardManagement.ts` |
+| Downstream of | equipment-management | REST/JSON through Kong | sign on to a unit, its pre-use checklist, sign off, report a defect, read units, types and sessions | `src/api/equipmentManagement.ts` |
 | Build-time | warehouse-ui-kit | npm `file:../warehouse-ui-kit` (sibling checkout) | `AppShell`, `Card`, `StatusPill`, `NavigationProvider`, design tokens | `package.json`, `src/app/Layout.tsx`, `src/main.tsx` |
 | Edge | Kong | HTTP on the page's own origin | routes every `/api/<context>` | `vite.config.ts` (dev proxy), `nginx.conf` (guard) |
 | Documented but absent | inventory-storage, workforce-management | n/a | `AGENTS.md` names them as target contexts; no code calls them | none |
@@ -182,6 +186,35 @@ Behaviour to rely on:
 | a read (`GET`) fails | the screen shows the problem or an "unreachable" note; reads are never queued or cached |
 | `not-lease-holder`, `illegal-transition`, `move-not-found` on completing a hostler move | the held move is dropped; the hostler claims the next one |
 | any other slug | operator copy from `src/api/yardMessages.ts`; unknown: the service's `title` plus "call your lead" |
+
+## equipment-management
+
+Base path `/api/equipment-management`. Contract: `apis/openapi.yaml` in IQVO/equipment-management. Flow, keys and copy:
+[Equipment flow](/docs/overview/equipment-flow); endpoints: [API contract](./api-contract.md#api-contract-equipment-management).
+
+Behaviour to rely on:
+
+- Every `POST` takes an `Idempotency-Key`; the producer replays a stored answer for 24 hours, so the client never builds a
+  key from a person, a unit or a station (a second sign-on to the same unit tomorrow must be a new action).
+- Sign-on and the pre-use check depend on live state: they are online only and never queued. Sign-off (by session id)
+  and the defect report are saved and replayed with their original keys.
+- Check-in (fulfillment-execution) and sign-on (equipment-management) are two calls with two notices; the client never
+  calls one context to answer the other. fulfillment-execution learns of a sign-on from the producer's events, so a claim
+  right after a sign-on may be refused once: the client asks again one time, 3 s later.
+- The client holds no vocabulary: types, units and checklist text are shown as the producer sends them.
+- The Kong route for `/api/equipment-management` comes from warehouse-infra and is not part of this repo; until it exists a
+  deployed build answers the gateway's 404 and the card says equipment sign-on is not set up here.
+
+### Failure behaviour
+
+| Answer | Client behaviour |
+|---|---|
+| sign-on or pre-use check cannot be sent (offline, network error, `429/500/502/503/504`) | not saved; the screen says so and the operator repeats it; a sign-on whose answer may be lost is reconciled first |
+| sign-off or defect report: network error, timeout, `429/500/502/503/504` | saved with its key and replayed; the answer is shown when it arrives |
+| a read (`GET`) fails | the screen shows the problem or an "unreachable" note; reads are never queued or cached |
+| `inspection-required` on sign-on | the pre-use checklist opens |
+| a sign-off of an unknown session (`404 not-found`) | said as "nothing to end"; the local session is dropped |
+| any other slug | operator copy from `src/api/equipmentMessages.ts`; unknown: the service's `title` plus "call your lead" |
 
 ## warehouse-ui-kit
 
