@@ -32,6 +32,9 @@
 // is claimed only by an occupant whose sign-on grants those capabilities: otherwise task-claims answers 409
 // equipment-required. A sign-off, a defect report or a unit leaving service puts such a task back in the pool.
 //
+// And for inventory-storage under /api/inventory-storage (scripts/stub-counts.mjs: count tasks and the cycle count),
+// plus POST /tasks/{id}/pick-shortages (scripts/stub-shortage.mjs): the stub's PICK tasks have no pick plan, so it needs binId and sku.
+//
 // Test controls (not part of the real API):
 //   POST /__stub/reset               clear all state, reseed tasks, the yard and the equipment
 //   POST /__stub/equipment-unit      {"unit":"RT-01","status":"OUT_OF_SERVICE","reason":"REPAIR"}: set a unit's state
@@ -42,6 +45,8 @@
 //   POST /__stub/drop-next-response  apply the next command, then cut the connection before answering
 //   GET  /__stub/log                 every command received (method, path, key, body, replayed)
 import { createServer } from "node:http";
+import { createCountStub } from "./stub-counts.mjs";
+import { reportShortage } from "./stub-shortage.mjs";
 import { createEquipmentStub, EQUIPMENT } from "./stub-equipment.mjs";
 import { createYardStub, YARD } from "./stub-yard.mjs";
 
@@ -53,6 +58,7 @@ const IR = "/api/inbound-receiving";
 const IR_ERR = "https://errors.inbound-receiving.warehouse-systems.dev";
 const yard = createYardStub({ send: (...a) => send(...a), leaseMs: LEASE_MS });
 const equipment = createEquipmentStub({ send: (...a) => send(...a), onSessionEnded: (associateId) => releaseEquipmentTasks(associateId) });
+const counts = createCountStub({ send: (...a) => send(...a) });
 const CASE_UNITS = 12;
 const SSCC_CARTONS = {
   "340123450000000017": { kind: "HOMOGENEOUS_CASE", contents: [{ lineNo: 1, sku: "SKU-1", gtin: "03041090004827", qty: 20 }] },
@@ -212,6 +218,7 @@ function handleReceiving(path, method, body, res) {
 }
 
 function handle(path, method, body, res, query) {
+  if (counts.handle(path, method, body, res, query)) return;
   const instance = path;
   if (path.startsWith(`${YARD}/`)) return yard.handle(path, method, body, res, query);
   if (path.startsWith(`${EQUIPMENT}/`)) return equipment.handle(path, method, body, res, query);
@@ -288,6 +295,8 @@ function handle(path, method, body, res, query) {
     t.status = "COMPLETED";
     return send(res, 204);
   }
+  m = path.match(new RegExp(`^${BASE}/tasks/([^/]+)/pick-shortages$`));
+  if (method === "POST" && m) return reportShortage({ res, body, task: tasks.get(decodeURIComponent(m[1])), instance: path.slice(BASE.length), problem, send, leaseActive });
   m = path.match(new RegExp(`^${BASE}/queues/([^/]+)/depth$`));
   if (method === "GET" && m) {
     const type = decodeURIComponent(m[1]);
@@ -313,7 +322,7 @@ createServer((req, res) => {
 
     if (path.startsWith("/__stub/")) {
       if (path === "/__stub/log") return send(res, 200, log);
-      if (path === "/__stub/reset") return (seed(), yard.reset(), equipment.reset(), send(res, 204));
+      if (path === "/__stub/reset") return (seed(), yard.reset(), equipment.reset(), counts.reset(), send(res, 204));
       if (yard.control(path, body, res) || equipment.control(path, body, res)) return;
       if (path === "/__stub/drop-next-response") return ((dropNext = true), send(res, 204));
       if (path === "/__stub/tasks") {

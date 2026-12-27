@@ -475,3 +475,33 @@ describe("stub-api: equipment-management", () => {
     expect((await call(stub, "POST", "/__stub/equipment-unit", { unit: "NOPE", status: "AVAILABLE" })).status).toBe(400);
   });
 });
+
+describe("stub-api: short picks and counts", () => {
+  let stub: Stub;
+  beforeAll(async () => (stub = await start(300_000)));
+  afterAll(() => stub.proc.kill());
+
+  it("needs the bin and SKU of a task with no pick plan, then ends it", async () => {
+    const F = "/api/fulfillment-execution";
+    await call(stub, "POST", `${F}/stations`, { stationId: "s-short", capabilities: ["pick"] });
+    await call(stub, "POST", `${F}/stations/s-short/check-ins`, { occupantId: "worker-1" });
+    const task = (await call(stub, "POST", `${F}/stations/s-short/task-claims`, { taskType: "PICK" })).json as { id: string };
+    const path = `${F}/tasks/${task.id}/pick-shortages`;
+    const report = { stationId: "s-short", reason: "NOT_FOUND", pickedQuantity: 0 };
+    const refused = await call(stub, "POST", path, report);
+    expect(refused.status).toBe(422);
+    expect(problemSlug(refused.json as { type: string })).toBe("pick-shortage-bin-required");
+    expect((await call(stub, "POST", path, { ...report, binId: "A-1", sku: "SKU-1" })).status).toBe(204);
+    expect((await call(stub, "POST", path, { ...report, binId: "A-1", sku: "SKU-1" })).status).toBe(409);
+  });
+
+  it("lists the open count tasks of a site and completes one with the bin's cycle count", async () => {
+    const I = "/api/inventory-storage";
+    const list = async () => ((await call(stub, "GET", `${I}/count-tasks?siteId=WH1&state=OPEN&limit=500`)).json as { items: { binId: string }[] }).items;
+    const [task] = await list();
+    expect((await call(stub, "POST", `${I}/bins/NOPE/cycle-counts`, { countedQuantity: 1 })).status).toBe(404);
+    const counted = await call(stub, "POST", `${I}/bins/${task?.binId}/cycle-counts`, { countedQuantity: 9 });
+    expect(counted.json).toMatchObject({ discrepancy: false });
+    expect(await list()).toEqual([]);
+  });
+});

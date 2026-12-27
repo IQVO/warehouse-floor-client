@@ -4,6 +4,7 @@ import { Layout } from "./app/Layout";
 import { NotFoundScreen } from "./app/NotFoundScreen";
 import { ServicesProvider } from "./app/ServicesProvider";
 import { createServices, useServices, type Services } from "./app/servicesContext";
+import { CountScreen } from "./features/count/CountScreen";
 import { EquipmentProvider } from "./features/equipment/EquipmentProvider";
 import { InspectionScreen } from "./features/equipment/InspectionScreen";
 import { StationProvider } from "./features/station/StationProvider";
@@ -23,6 +24,7 @@ export function AppRoutes() {
         <Route index element={<StationScreen />} />
         <Route path="task" element={<TaskScreen />} />
         <Route path="equipment/inspection/:code" element={<InspectionScreen />} />
+        <Route path="counts" element={<CountScreen />} />
         <Route path="receiving" element={<ReceivingListScreen />} />
         <Route path="receiving/:receiptId" element={<ReceivingScreen />} />
         <Route path="yard/gate" element={<GateScreen />} />
