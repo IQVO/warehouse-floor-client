@@ -28,6 +28,7 @@ export function ShortPick({ picked, plannedSku, onBack }: { picked?: number; pla
 
   return (
     <Card title="Report a short pick">
+      <div className="floor-form">
       <fieldset className="floor-field">
         <legend>What is wrong?</legend>
         {SHORTAGE_REASONS.map((r) => (
@@ -81,6 +82,7 @@ export function ShortPick({ picked, plannedSku, onBack }: { picked?: number; pla
       <button type="button" className="floor-btn" disabled={sending} onClick={onBack}>
         Back to the pick
       </button>
+      </div>
     </Card>
   );
 }

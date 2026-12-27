@@ -45,6 +45,7 @@ export function CountBin({
 
   return (
     <Card title="Count the bin">
+      <div className="floor-form">
       <p>
         Count every unit in <span className="floor-mono">{task.binId}</span>, of all items.
       </p>
@@ -58,6 +59,7 @@ export function CountBin({
       <button type="button" className="floor-btn" disabled={sending} onClick={onBack}>
         Back to the list
       </button>
+      </div>
     </Card>
   );
 }
