@@ -10,6 +10,7 @@ import { useStation } from "../station/stationState";
 import { buildConfirmPlan, scanMatches, type ScanStep } from "./confirmPlan";
 import { TaskHeader } from "./TaskHeader";
 import { BreakCaseWork } from "./BreakCaseWork";
+import { ShortPick } from "./ShortPick";
 
 export function TaskScreen() {
   const { held, station, now, renewFailing, retryNow } = useStation();
@@ -27,6 +28,7 @@ export function TaskScreen() {
   }
 
   const queued = pending.some((e) => (e.kind === "complete" || e.kind === "break-case") && e.meta.taskId === held.task.id);
+  const shortQueued = pending.some((e) => e.kind === "pick-shortage" && e.meta.taskId === held.task.id);
   const pendingScans = pending.filter((e) => e.kind === "pick-scan" && e.meta.taskId === held.task.id).length;
   if (held.task.type === "BREAK_CASE") {
     return (
@@ -51,6 +53,7 @@ export function TaskScreen() {
       durationMs={held.leaseDurationMs}
       renewFailing={renewFailing}
       completionQueued={queued}
+      shortQueued={shortQueued}
       onRetry={retryNow}
     />
   );
@@ -63,6 +66,7 @@ function TaskWork({
   renewFailing,
   completionQueued,
   pendingScans,
+  shortQueued,
   onRetry,
 }: {
   task: Task;
@@ -71,6 +75,7 @@ function TaskWork({
   renewFailing: boolean;
   completionQueued: boolean;
   pendingScans: number;
+  shortQueued: boolean;
   onRetry: () => void;
 }) {
   const { completeTask, scanPick, busy } = useStation();
@@ -79,6 +84,7 @@ function TaskWork({
   const plan = useMemo(() => buildConfirmPlan(task), [task]);
   const [scans, setScans] = useState<Partial<Record<ScanStep["id"], string>>>({});
   const [mismatch, setMismatch] = useState<string | null>(null);
+  const [reportingShort, setReportingShort] = useState(false);
   const [quantityText, setQuantityText] = useState<string>(() =>
     plan.supported && plan.quantity?.default !== undefined ? String(plan.quantity.default) : "",
   );
@@ -95,6 +101,30 @@ function TaskWork({
           <p>{plan.reason}</p>
           <p>The lease keeps renewing while this page is open. Ask your lead to move this task.</p>
         </Card>
+      </div>
+    );
+  }
+
+  // The entry is in the outbox while the request is in flight too: keep the form mounted until there is no answer.
+  if (shortQueued && busy !== "pick-shortage") {
+    return (
+      <div className="floor-stack">
+        {header}
+        <output className="floor-notice floor-notice--warning">
+          <p className="floor-notice__what">Short pick saved on this device.</p>
+          <p className="floor-notice__todo">It will be sent when the connection is back. You do not need to repeat it.</p>
+          <button type="button" className="floor-btn" onClick={onRetry}>
+            Retry now
+          </button>
+        </output>
+      </div>
+    );
+  }
+  if (reportingShort) {
+    return (
+      <div className="floor-stack">
+        {header}
+        <ShortPick picked={progress?.pickedEaches} plannedSku={progress?.sku} onBack={() => setReportingShort(false)} />
       </div>
     );
   }
@@ -234,6 +264,11 @@ function TaskWork({
             onClick={() => void complete()}
           >
             {sending ? "Completing..." : "Complete task"}
+          </button>
+        )}
+        {isPick && !completionQueued && (
+          <button type="button" className="floor-btn" disabled={sending} onClick={() => setReportingShort(true)}>
+            Report a short pick
           </button>
         )}
       </Card>

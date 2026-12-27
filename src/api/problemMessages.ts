@@ -140,6 +140,22 @@ const BY_CODE: Record<string, Message> = {
     what: "This task has no pick quantity to scan against.",
     todo: "Scan the order label and complete the task, or ask your lead.",
   },
+  // ---- POST /tasks/{id}/pick-shortages ----
+  "pick-shortage-bin-required": {
+    tone: "warning",
+    what: "This task does not say which bin and item to report.",
+    todo: "Scan the bin and enter the SKU, then send the short pick again.",
+  },
+  "invalid-pick-shortage": {
+    tone: "warning",
+    what: "The short pick does not fit this task.",
+    todo: "Check the quantity is less than the task asks for, and the bin and SKU are the task's, then send it again.",
+  },
+  "pick-shortage-not-a-pick-task": {
+    tone: "danger",
+    what: "Only a pick can be reported short.",
+    todo: `Carry on with the task. ${CALL_LEAD}`,
+  },
   // ---- POST /tasks/{id}/case-breaks (BREAK_CASE) ----
   "case-break-rejected": {
     tone: "danger",
