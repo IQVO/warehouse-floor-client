@@ -183,7 +183,7 @@ every problem slug it has copy for is named by the spec, that the scan field acc
 fulfillment-execution's spec names `equipment-required`.
 
 Where the specs come from: `FLOOR_SPEC_DIR`, default the parent directory of this repo, laid out as
-`<dir>/<service>/apis/openapi.yaml`. CI (`api-contract`) checks the four producers' `develop` (fulfillment-execution, inbound-receiving, yard-management, equipment-management) out beside this repo (inventory-storage's spec is not checked out there yet, so its count cases run only where the spec is present) and
+`<dir>/<service>/apis/openapi.yaml`. CI (`api-contract`) checks the five producers' `develop` (fulfillment-execution, inbound-receiving, yard-management, equipment-management, inventory-storage) out beside this repo and
 sets `FLOOR_CONTRACT_REQUIRED=1`, so a missing spec is a failure there; anywhere else (`npm test`, the kit's `consumers`
 job) the cases skip and `openapiOracle.test.ts` still proves the oracle can say no. Red means a producer changed what it
 accepts or the client drifted: this client is the Conformist, so fix the client, or open the producer PR first.
