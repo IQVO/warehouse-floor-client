@@ -20,7 +20,8 @@
     "e2e:station": "node scripts/e2e-station-flow.mjs",
     "e2e:receiving": "node scripts/e2e-receiving-flow.mjs",
     "e2e:yard": "node scripts/e2e-yard-flow.mjs",
-    "e2e:equipment": "node scripts/e2e-equipment-flow.mjs"
+    "e2e:equipment": "node scripts/e2e-equipment-flow.mjs",
+    "e2e:count": "node scripts/e2e-count-flow.mjs"
   },
   "dependencies": {
     "@warehouse/ui-kit": "file:../warehouse-ui-kit",
