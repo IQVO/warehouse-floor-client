@@ -11,7 +11,7 @@ const sidebars: SidebarsConfig = {
       label: 'Overview',
       collapsed: false,
       link: {type: 'doc', id: 'overview/introduction'},
-      items: ['overview/architecture', 'overview/quickstart', 'overview/offline-and-idempotency', 'overview/receiving-flow', 'overview/yard-flow', 'overview/station-flow', 'overview/equipment-flow'],
+      items: ['overview/architecture', 'overview/quickstart', 'overview/offline-and-idempotency', 'overview/receiving-flow', 'overview/yard-flow', 'overview/station-flow', 'overview/equipment-flow', 'overview/count-flow'],
     },
     {
       type: 'category',
@@ -31,7 +31,7 @@ const sidebars: SidebarsConfig = {
     {
       type: 'category',
       label: 'Decisions',
-      items: ['adr/0001-adopt-fleet-rest-api-guideline', 'adr/0002-equipment-sign-on-in-the-floor-client'],
+      items: ['adr/0001-adopt-fleet-rest-api-guideline', 'adr/0002-equipment-sign-on-in-the-floor-client', 'adr/0003-short-pick-report-and-bin-counts'],
     },
   ],
 };
