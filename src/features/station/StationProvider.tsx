@@ -6,6 +6,7 @@ import type { Outcome } from "../../lib/commands";
 import type { OutboxEntry } from "../../lib/outbox";
 import { log } from "../../lib/log";
 import { problemCode } from "../../lib/problem";
+import { labelFor } from "./commandLabel";
 import {
   leaseDurationFromClaim,
   loadPersisted,
@@ -62,7 +63,7 @@ export function StationProvider({ children }: { children: ReactNode }) {
       if (outcome.state === "problem") {
         const code = problemCode(outcome.problem);
         log.warn("command rejected", kind, outcome.status, code);
-        if ((kind === "complete" || kind === "break-case") && code === "task-already-completed") {
+        if ((kind === "complete" || kind === "break-case" || kind === "pick-shortage") && code === "task-already-completed") {
           // Either someone finished it, or our earlier attempt went through and its
           // answer was lost. Either way the operator's work is done: move on.
           setState((s) => (s.held?.task.id === meta.taskId ? { ...s, held: null } : s));
@@ -70,7 +71,7 @@ export function StationProvider({ children }: { children: ReactNode }) {
           return { ok: true, queued: false };
         }
         if (
-          (kind === "complete" || kind === "renew-lease" || kind === "pick-scan" || kind === "break-case") &&
+          (kind === "complete" || kind === "renew-lease" || kind === "pick-scan" || kind === "break-case" || kind === "pick-shortage") &&
           ["task-not-claimed", "task-not-owner", "task-not-found"].includes(code)
         ) {
           // The claim is gone: holding on to the task would only invite more errors.
@@ -139,6 +140,11 @@ export function StationProvider({ children }: { children: ReactNode }) {
         case "break-case": {
           setState((s) => (s.held?.task.id === meta.taskId ? { ...s, held: null } : s));
           say({ tone: "success", what: `Case broken. Task ${meta.taskId ?? "(unknown)"} completed.`, todo: "Pull the next task." });
+          break;
+        }
+        case "pick-shortage": {
+          setState((s) => (s.held?.task.id === meta.taskId ? { ...s, held: null } : s));
+          say({ tone: "success", what: "Short pick reported. The task is closed.", todo: "Tell your lead if the order still needs the item. Pull the next task." });
           break;
         }
         default:
@@ -258,31 +264,16 @@ export function StationProvider({ children }: { children: ReactNode }) {
         const taskId = held.task.id;
         return run("break-case", () => api.breakCase(taskId, station.id), { taskId, stationId: station.id });
       },
+      reportShortPick: (shortage) => {
+        const { station, held } = stateRef.current;
+        if (station === null || held === null) return Promise.resolve({ ok: false, queued: false });
+        const taskId = held.task.id;
+        return run("pick-shortage", () => api.reportPickShortage(taskId, station.id, shortage), { taskId, stationId: station.id });
+      },
       retryNow: () => void runner.flush(),
     }),
     [state, now, busy, notice, renewFailing, heldId, api, run, runner],
   );
 
   return <StationContext value={value}>{children}</StationContext>;
-}
-
-function labelFor(kind: string): string {
-  switch (kind) {
-    case "register":
-      return "station registration";
-    case "check-in":
-      return "check-in";
-    case "check-out":
-      return "check-out";
-    case "claim-next":
-      return "request for the next task";
-    case "complete":
-      return "completion";
-    case "pick-scan":
-      return "scan";
-    case "break-case":
-      return "case break";
-    default:
-      return "action";
-  }
 }

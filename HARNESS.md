@@ -43,7 +43,7 @@ All jobs below are in `.github/workflows/ci.yml` (PR and push to develop/main) u
 | Docs site build/deploy | `.github/workflows/docs.yml` | PRs touching `docs/**`; deploy on main |
 | CodeQL | `.github/workflows/codeql.yml` | yes |
 | Kit consumer contract | the kit's `consumers` job builds `warehouse-ui-kit` from a PR and runs this repo's typecheck, `vitest run` and build against it (it lives in the kit's `ci.yml`; nothing is duplicated here) | yes, in the kit's PR |
-| Browser flows | `make e2e` (station, receiving, yard, equipment in headless Chromium) | local only, by hand |
+| Browser flows | `make e2e` (station, receiving, yard, equipment, count in headless Chromium) | local only, by hand |
 
 Local gates: `make check-fast` (lint + typecheck; the agent Stop hook runs it), `make check` /
 `make check-all` (lint, typecheck, test, build, check-dist, docs), `make a11y`, `make contract`, `make check-dist`,

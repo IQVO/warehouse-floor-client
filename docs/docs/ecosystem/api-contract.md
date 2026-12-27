@@ -18,6 +18,7 @@ Source of truth: `apis/openapi.yaml` in IQVO/fulfillment-execution (read from `o
 | Claim next | `POST /stations/{id}/task-claims` `{taskType}` | `200` `Task` (CLAIMED, `leaseStationId`, `leaseExpiry`) | `AnyTaskType`: PICK, PACK, SLAM, REBIN, DISPATCH, ARRIVAL, RELOCATE, REPLENISH. The client offers PICK, RELOCATE, REPLENISH |
 | Renew lease | `POST /tasks/{id}/lease-renewals` `{stationId}` | `204` | never queued |
 | Pick scan | `POST /tasks/{id}/scans` `{stationId, gtin, count}` | `200` `PickScanResult` `{scannedGtin, sku, level, addedEaches, pickedEaches, plannedEaches}` | `gtin` is the 14-digit form; `count` is packs scanned (the client sends 1 per physical scan; the server multiplies a case) |
+| Short pick | `POST /tasks/{id}/pick-shortages` `{stationId, reason, pickedQuantity, binId?, sku?}` | `204` | PICK only; ends the task as `SHORTED`; persisted |
 | Break case | `POST /tasks/{id}/case-breaks` `{stationId}` | `204` | the `BREAK_CASE` task type, which `AnyTaskType` does not list yet |
 | Complete | `POST /tasks/{id}/completions` `{stationId, quantity?, fromBin?, toBin?}` | `204` | quantity/bins for RELOCATE and REPLENISH only |
 
@@ -121,3 +122,22 @@ Source of truth: `apis/openapi.yaml` in IQVO/equipment-management (`origin/devel
 Errors are `application/problem+json`, `type` = `https://errors.equipment-management.warehouse-systems.dev/<slug>`; operator copy is in `src/api/equipmentMessages.ts` and a test checks that every slug of the list in `src/api/equipmentMessages.test.ts` has some (`SLUGS`: a slug the service adds to one of these calls goes into that list first), and that each one is named by the spec. A gateway 404 or 405 with no problem document reads "Equipment sign-on is not set up here." The site policy routes and the licence-check routes are not used: the client is configuration-free and the producer enforces its policy at sign-on.
 
 fulfillment-execution's claim refusal `409 equipment-required` (`POST /stations/{id}/task-claims`) has its words in `src/api/problemMessages.ts`; the contract test checks that the spec names the slug.
+
+## Short picks and counts
+
+Count endpoints are inventory-storage's, under `/api/inventory-storage` (client code `src/api/inventoryStorage.ts`).
+
+| Action | Request | Success | Notes |
+|---|---|---|---|
+| Open count tasks | `GET /count-tasks?siteId=&state=OPEN&limit=500` (follows `nextCursor`) | `200` `{items, nextCursor?}` | no expected quantity |
+| Record a count | `POST /bins/{binId}/cycle-counts` `{countedQuantity}` | `200` `{binId, countedQuantity, systemQuantity, discrepancy}` | completes the bin's open task; `systemQuantity` is never shown |
+
+| Code | Status | The operator sees (what) |
+|---|---|---|
+| `pick-shortage-bin-required` | 422 | This task does not say which bin and item to report. |
+| `invalid-pick-shortage` | 422 | The short pick does not fit this task. |
+| `pick-shortage-not-a-pick-task` | 422 | Only a pick can be reported short. |
+| `bin-not-found` | 404 | The system does not know this bin. |
+| `concurrent-modification` | 409 | The bin changed while your count was being recorded. |
+| `negative-quantity` | 422 | A count cannot be less than zero. |
+| `count-quantity-too-large` | 422 | That count is too large to record. |

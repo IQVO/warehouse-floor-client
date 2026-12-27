@@ -3,11 +3,13 @@ import { CommandRunner } from "../lib/commands";
 import { Connectivity } from "../lib/connectivity";
 import { Outbox } from "../lib/outbox";
 import { MemoryStore } from "../lib/storage";
-import { CLAIMABLE_TASK_TYPES, FULFILLMENT_BASE, TASK_TYPES, fulfillmentApi } from "./fulfillmentExecution";
+import { CLAIMABLE_TASK_TYPES, FULFILLMENT_BASE, TASK_TYPES, SHORTAGE_REASONS, fulfillmentApi } from "./fulfillmentExecution";
 import { ANSWERS, EQUIPMENT_BASE, OUT_OF_SERVICE_REASONS, SESSION_END_REASONS, UNIT_STATUSES, equipmentManagementApi, equipmentReads } from "./equipmentManagement";
 import { UNIT_CODE } from "../features/equipment/unitScan";
 import { EQUIPMENT_PROBLEM_CODES } from "./equipmentMessages";
 import { PROBLEM_CODES } from "./problemMessages";
+import { INVENTORY_BASE, inventoryReads, inventoryStorageApi } from "./inventoryStorage";
+import { INVENTORY_PROBLEM_CODES } from "./inventoryMessages";
 import { CARTON_DISCREPANCY_KINDS, RECEIVING_BASE, inboundReceivingApi, receivingReads } from "./inboundReceiving";
 import {
   LOAD_STATES, PURPOSES, REJECTION_REASONS, SEAL_CLASSES, TRAILER_KINDS, YARD_BASE, yardManagementApi, yardReads, type CheckInRequest,
@@ -15,7 +17,7 @@ import {
 import { buildCheckIn, buildReject, emptyCheckIn, emptyReject, emptyTrailer } from "../features/yard/checkInRules";
 import { buildScanRequest } from "../features/receiving/scanToRequest";
 import {
-  SERVICES, availableSpecs, componentSchema, enumOf, itemsOf, judgeRequest, loadSpec, propertyOf, requestSchema, specDir, validateSchema, type Json, type SentRequest, type Service, type Spec,
+  NOT_YET_IN_CI, SERVICES, availableSpecs, componentSchema, enumOf, itemsOf, judgeRequest, loadSpec, propertyOf, requestSchema, specDir, validateSchema, type Json, type SentRequest, type Service, type Spec,
 } from "../test/openapi";
 
 // API contract: every request this client can send, judged against the producer's OpenAPI document (apis/openapi.yaml
@@ -27,11 +29,11 @@ import {
 
 const required = process.env.FLOOR_CONTRACT_REQUIRED === "1";
 const present = availableSpecs();
-const BASES: Record<Service, string> = { "fulfillment-execution": FULFILLMENT_BASE, "inbound-receiving": RECEIVING_BASE, "yard-management": YARD_BASE, "equipment-management": EQUIPMENT_BASE };
+const BASES: Record<Service, string> = { "fulfillment-execution": FULFILLMENT_BASE, "inbound-receiving": RECEIVING_BASE, "yard-management": YARD_BASE, "equipment-management": EQUIPMENT_BASE, "inventory-storage": INVENTORY_BASE };
 
 if (required) {
   describe("producer specs are present (FLOOR_CONTRACT_REQUIRED=1)", () => {
-    it.each(SERVICES)("%s", (service) => {
+    it.each(SERVICES.filter((s) => !NOT_YET_IN_CI.includes(s)))("%s", (service) => {
       expect(present, `no apis/openapi.yaml for ${service} under ${specDir()}: check the producers out beside this repo, or set FLOOR_SPEC_DIR`).toContain(service);
     });
   });
@@ -72,6 +74,8 @@ const COMMANDS: Record<Service, Record<string, (d: Device) => Promise<unknown>>>
     "pick scan (one each)": (d) => fulfillmentApi(d.runner).confirmPickScan(ID, "station-1", "00012345678905", "scan-1"),
     "pick scan (12 cases)": (d) => fulfillmentApi(d.runner).confirmPickScan(ID, "station-1", "10012345678902", "scan-2", 12),
     "break case": (d) => fulfillmentApi(d.runner).breakCase(ID, "station-1"),
+    "report a short pick the task names": (d) => fulfillmentApi(d.runner).reportPickShortage(ID, "station-1", { reason: "INSUFFICIENT", pickedQuantity: 4 }),
+    ...Object.fromEntries(SHORTAGE_REASONS.map((reason) => [`report a short pick with bin and SKU: ${reason}`, (d: Device) => fulfillmentApi(d.runner).reportPickShortage(ID, "station-1", { reason, pickedQuantity: 0, binId: "WH1-PCK-A01-01-01-A", sku: "SKU-1" })])),
     "complete a pick": (d) => fulfillmentApi(d.runner).completeTask(ID, "station-1"),
     "complete a relocation": (d) => fulfillmentApi(d.runner).completeTask(ID, "station-1", { quantity: 6, fromBin: "WH1-FWD-A01-01-01-A", toBin: "WH1-FWD-A01-01-02-A" }),
     "complete a replenishment": (d) => fulfillmentApi(d.runner).completeTask(ID, "station-1", { quantity: 24 }),
@@ -104,6 +108,9 @@ const COMMANDS: Record<Service, Record<string, (d: Device) => Promise<unknown>>>
     "sign off": (d) => equipmentManagementApi(d.runner).signOff(SESSION, "RT-01"),
     "report a defect": (d) => equipmentManagementApi(d.runner).reportDefect("WH1", "RT-01", SESSION),
   },
+  "inventory-storage": {
+    "record an empty bin": (d) => inventoryStorageApi(d.runner).recordCycleCount({ id: "ct-1", binId: "WH1-STOR-AMB-A01-01-01-A" }, 0),
+  },
 };
 
 /** Every read this client makes. `script` queues answers so a cursor is followed. */
@@ -130,6 +137,9 @@ const READS: Record<Service, Record<string, (d: Device) => Promise<unknown>>> = 
     "get a session": (d) => equipmentReads.getSession(SESSION, d.fetchFn),
     "list the active sessions of an associate": (d) => (d.script({ items: [] }), equipmentReads.activeSessions("WH1", "worker-42", d.fetchFn)),
   },
+  "inventory-storage": {
+    "list a site's open count tasks, following the cursor": (d) => (d.script({ items: [], nextCursor: "c1" }, { items: [] }), inventoryReads.listOpenCountTasks("WH1", d.fetchFn)),
+  },
 };
 
 function below(service: Service, sent: SentRequest[]): SentRequest[] {
@@ -140,7 +150,7 @@ function below(service: Service, sent: SentRequest[]): SentRequest[] {
 }
 
 describe.each(SERVICES)("API contract: %s", (service) => {
-  const skip = !present.includes(service) && !required;
+  const skip = !present.includes(service) && (!required || NOT_YET_IN_CI.includes(service));
   const spec = (): Spec => loadSpec(service);
 
   describe.skipIf(skip).each(Object.entries(COMMANDS[service]))("command: %s", (_name, run) => {
@@ -285,5 +295,12 @@ describe.skipIf(!present.includes("fulfillment-execution") && !required)("API co
     expect(text).toContain("/equipment-required");
     expect(PROBLEM_CODES).toContain("equipment-required");
     expect(text).toContain("/task-not-claimed");
+  });
+});
+
+describe.skipIf(!present.includes("inventory-storage"))("API contract: count words", () => {
+  it("every problem slug this build has count copy for is named by the spec", () => {
+    const text = JSON.stringify(loadSpec("inventory-storage").doc);
+    for (const slug of INVENTORY_PROBLEM_CODES) expect(text, `${slug} is not mentioned anywhere in the spec`).toContain(slug);
   });
 });

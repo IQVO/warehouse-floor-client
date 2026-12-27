@@ -27,8 +27,11 @@ export interface Operation {
   parameters: Json[];
 }
 
-export const SERVICES = ["fulfillment-execution", "inbound-receiving", "yard-management", "equipment-management"] as const;
+export const SERVICES = ["fulfillment-execution", "inbound-receiving", "yard-management", "equipment-management", "inventory-storage"] as const;
 export type Service = (typeof SERVICES)[number];
+
+/** Specs CI does not check out yet (ci.yml `api-contract`): judged where present, skipped there even when required. */
+export const NOT_YET_IN_CI: readonly Service[] = ["inventory-storage"];
 
 export function specDir(env: Record<string, string | undefined> = process.env): string {
   return resolve(env.FLOOR_SPEC_DIR ?? "..");

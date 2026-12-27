@@ -21,6 +21,7 @@ export function Layout() {
   const nav: NavItem[] = [
     { id: "station", label: "Station", href: "/", active: pathname === "/" },
     { id: "task", label: held ? "Task \u2022" : "Task", href: "/task", active: pathname === "/task" },
+    { id: "counts", label: "Counts", href: "/counts", active: pathname === "/counts" },
     { id: "receiving", label: "Receiving", href: "/receiving", active: pathname.startsWith("/receiving") },
     { id: "yard-gate", label: "Gate", href: "/yard/gate", active: pathname === "/yard/gate" },
     { id: "yard-hostler", label: "Hostler", href: "/yard/hostler", active: pathname === "/yard/hostler" },

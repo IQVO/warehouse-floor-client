@@ -2,6 +2,7 @@ import { createContext, use } from "react";
 import type { Message } from "../../api/problemMessages";
 import type {
   CompletionConfirmation,
+  PickShortage,
   Station,
   Task,
   TaskType,
@@ -65,6 +66,7 @@ export interface StationApi {
   scanPick(gtin: string): Promise<ActionResult>;
   /** Break the sealed case of the held BREAK_CASE task; completes the task. */
   breakCase(): Promise<ActionResult>;
+  reportShortPick(shortage: PickShortage): Promise<ActionResult>;
   /** Replay the outbox right now (the "Retry now" button). */
   retryNow(): void;
 }

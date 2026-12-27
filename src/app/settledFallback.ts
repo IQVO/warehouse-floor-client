@@ -1,7 +1,9 @@
 import { EQUIPMENT_BASE } from "../api/equipmentManagement";
 import { RECEIVING_BASE } from "../api/inboundReceiving";
+import { INVENTORY_BASE } from "../api/inventoryStorage";
 import { describeProblem, type Message } from "../api/problemMessages";
 import { YARD_BASE } from "../api/yardManagement";
+import { describeCountSettled } from "../features/count/countSettled";
 import { describeEquipmentSettled } from "../features/equipment/equipmentSettled";
 import { describeReceivingSettled } from "../features/receiving/receivingSettled";
 import { describeYardSettled } from "../features/yard/yardSettled";
@@ -18,6 +20,7 @@ export function describeSettled(entry: OutboxEntry, outcome: Outcome): Message |
   if (entry.path.startsWith(`${YARD_BASE}/`)) return describeYardSettled(entry, outcome);
   if (entry.path.startsWith(`${RECEIVING_BASE}/`)) return describeReceivingSettled(entry, outcome);
   if (entry.path.startsWith(`${EQUIPMENT_BASE}/`)) return describeEquipmentSettled(entry, outcome);
+  if (entry.path.startsWith(`${INVENTORY_BASE}/`)) return describeCountSettled(entry, outcome);
   if (outcome.state !== "problem") return null;
   const m = describeProblem(outcome.problem);
   return { ...m, what: `Saved action: ${m.what}` };

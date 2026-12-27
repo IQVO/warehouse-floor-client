@@ -105,6 +105,10 @@ not shown as a failure.
   [offline and idempotency](./offline-and-idempotency.md)); the task screen
   shows "Completion saved on this device".
 
+## Short pick
+
+A PICK task also offers **Report a short pick**: see [Short picks and counts](./count-flow.md).
+
 ## Receiving dock (inbound-receiving)
 
 Routes: `/receiving` (open a receipt by id, or pick one of the open receipts)

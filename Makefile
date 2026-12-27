@@ -51,13 +51,14 @@ dev:
 # Use with: FLOOR_API_TARGET=http://localhost:8787 make dev
 stub-api:
 	npm run stub-api
-# Drive the station, receiving, yard and equipment flows in headless Chromium against E2E_BASE (default http://localhost:5174).
+# Drive the station, receiving, yard, equipment and count flows in headless Chromium against E2E_BASE (default http://localhost:5174).
 # The equipment flow needs the stub started with STUB_LEASE_MS=20000 (a short lease, so the renewal that explains a released task arrives).
 e2e:
 	npm run e2e:station
 	npm run e2e:receiving
 	npm run e2e:yard
 	npm run e2e:equipment
+	npm run e2e:count
 # Needs the sibling checkout: ../warehouse-ui-kit
 image:
 	docker build --build-context uikit=../warehouse-ui-kit -t warehouse-floor-client .

@@ -56,7 +56,7 @@ export interface TaskReplenishment {
 export interface Task {
   id: string;
   type: string;
-  status: "PENDING" | "CLAIMED" | "COMPLETED";
+  status: "PENDING" | "CLAIMED" | "COMPLETED" | "SHORTED";
   cpt?: string;
   orderRef?: string;
   requiredCapabilities?: string[];
@@ -83,6 +83,18 @@ export interface CompletionConfirmation {
   quantity?: number;
   fromBin?: string;
   toBin?: string;
+}
+
+/** `PickShortageRequest.reason`. */
+export const SHORTAGE_REASONS = ["NOT_FOUND", "INSUFFICIENT", "DAMAGED"] as const;
+export type ShortageReason = (typeof SHORTAGE_REASONS)[number];
+
+/** PickShortageRequest without the station. `binId` and `sku` are needed when the task's pick plan does not name them. */
+export interface PickShortage {
+  reason: ShortageReason;
+  pickedQuantity: number;
+  binId?: string;
+  sku?: string;
 }
 
 const seg = encodeURIComponent;
@@ -177,6 +189,17 @@ export function fulfillmentApi(runner: CommandRunner) {
         path: `${FULFILLMENT_BASE}/tasks/${seg(taskId)}/case-breaks`,
         body: { stationId },
         dedupeId: `break-case:${taskId}`,
+        meta: { taskId, stationId },
+      });
+    },
+
+    /** 204: the task ends as SHORTED. Queued offline and replayed with the same key; a corrected report is a new one. */
+    reportPickShortage(taskId: string, stationId: string, shortage: PickShortage): Promise<Outcome<undefined>> {
+      return runner.submit<undefined>({
+        kind: "pick-shortage",
+        path: `${FULFILLMENT_BASE}/tasks/${seg(taskId)}/pick-shortages`,
+        body: { stationId, ...shortage },
+        dedupeId: `pick-shortage:${taskId}`,
         meta: { taskId, stationId },
       });
     },

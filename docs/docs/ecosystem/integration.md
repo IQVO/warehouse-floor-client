@@ -46,6 +46,7 @@ Source: `src/api/fulfillmentExecution.ts` (`FULFILLMENT_BASE`),
 | Downstream of | fulfillment-execution | REST/JSON through Kong, `application/problem+json` errors | register a station, check in/out, claim the next task, renew its lease, scan-confirm a pick, break a case, complete | `src/api/fulfillmentExecution.ts` |
 | Downstream of | inbound-receiving | REST/JSON through Kong | list and read receipts, receive scans, close a receipt, fetch a carton label | `src/api/inboundReceiving.ts` |
 | Downstream of | yard-management | REST/JSON through Kong | gate check-in/out/rejection, claim and complete yard moves, door work, list visits, trailers and moves | `src/api/yardManagement.ts` |
+| Downstream of | inventory-storage | REST/JSON through Kong | list open count tasks, record a bin's cycle count | `src/api/inventoryStorage.ts` |
 | Downstream of | equipment-management | REST/JSON through Kong | sign on to a unit, its pre-use checklist, sign off, report a defect, read units, types and sessions | `src/api/equipmentManagement.ts` |
 | Build-time | warehouse-ui-kit | npm `file:../warehouse-ui-kit` (sibling checkout) | `AppShell`, `Card`, `StatusPill`, `NavigationProvider`, design tokens | `package.json`, `src/app/Layout.tsx`, `src/main.tsx` |
 | Edge | Kong | HTTP on the page's own origin | routes every `/api/<context>` | `vite.config.ts` (dev proxy), `nginx.conf` (guard) |
@@ -186,6 +187,11 @@ Behaviour to rely on:
 | a read (`GET`) fails | the screen shows the problem or an "unreachable" note; reads are never queued or cached |
 | `not-lease-holder`, `illegal-transition`, `move-not-found` on completing a hostler move | the held move is dropped; the hostler claims the next one |
 | any other slug | operator copy from `src/api/yardMessages.ts`; unknown: the service's `title` plus "call your lead" |
+
+## inventory-storage
+
+Base path `/api/inventory-storage`. Contract: `apis/openapi.yaml` in IQVO/inventory-storage. The count screen reads the
+open count tasks and records a bin's cycle count: see [Short picks and counts](/docs/overview/count-flow).
 
 ## equipment-management
 
