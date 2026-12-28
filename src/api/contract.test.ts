@@ -21,7 +21,7 @@ import {
 } from "../test/openapi";
 
 // API contract: every request this client can send, judged against the producer's OpenAPI document (apis/openapi.yaml
-// of fulfillment-execution, inbound-receiving, yard-management, equipment-management; see src/test/openapi.ts for where they are read from).
+// of fulfillment-execution, inbound-receiving, yard-management, equipment-management, inventory-storage; see src/test/openapi.ts for where they are read from).
 // The client is a Conformist: when a producer changes the contract, this is the test that says so, before an operator does.
 //
 // CI (job `api-contract`) checks the producers out beside this repo and sets FLOOR_CONTRACT_REQUIRED=1, so a missing

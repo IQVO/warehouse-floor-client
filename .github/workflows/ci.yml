@@ -148,7 +148,7 @@ jobs:
         working-directory: warehouse-floor-client
 
   # API contract: every request the client can send (commands, reads, form-built bodies, value lists) judged against the
-  # producers' OpenAPI documents, read from the develop of fulfillment-execution, inbound-receiving, yard-management and equipment-management
+  # producers' OpenAPI documents, read from the develop of fulfillment-execution, inbound-receiving, yard-management, equipment-management and inventory-storage
   # checked out beside this repo (src/api/contract.test.ts, oracle in src/test/openapi.ts). FLOOR_CONTRACT_REQUIRED=1 turns
   # a missing spec into a failure. Red means a producer changed what it accepts, or the client drifted from it: the client
   # is the Conformist, so fix the client (or open the producer PR first and say so). Behaviour is not judged here: the
@@ -188,6 +188,12 @@ jobs:
           repository: IQVO/equipment-management
           ref: develop
           path: equipment-management
+          sparse-checkout: apis
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: IQVO/inventory-storage
+          ref: develop
+          path: inventory-storage
           sparse-checkout: apis
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
