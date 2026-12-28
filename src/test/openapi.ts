@@ -13,7 +13,7 @@ import { parse } from "yaml";
  *   - there is a body exactly when the operation has a request body,
  *   - every header the operation requires is sent, with a value that fits its schema (Idempotency-Key: 1-128 printable ASCII).
  * Where the specs live: `FLOOR_SPEC_DIR` (default: the parent directory, beside this repo), laid out as
- * `<dir>/<service>/apis/openapi.yaml` like the producers' repos. CI checks the three producers out beside this repo.
+ * `<dir>/<service>/apis/openapi.yaml` like the producers' repos. CI checks the producers out beside this repo.
  */
 
 export type Json = Record<string, unknown>;
@@ -31,7 +31,7 @@ export const SERVICES = ["fulfillment-execution", "inbound-receiving", "yard-man
 export type Service = (typeof SERVICES)[number];
 
 /** Specs CI does not check out yet (ci.yml `api-contract`): judged where present, skipped there even when required. */
-export const NOT_YET_IN_CI: readonly Service[] = ["inventory-storage"];
+export const NOT_YET_IN_CI: readonly Service[] = [];
 
 export function specDir(env: Record<string, string | undefined> = process.env): string {
   return resolve(env.FLOOR_SPEC_DIR ?? "..");
