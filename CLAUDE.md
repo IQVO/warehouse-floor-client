@@ -3,12 +3,13 @@
 harness-template: v4
 
 The first-party, scan-first PWA that operators use on RF guns and station
-screens to run the warehouse floor. Four slices ship today: **stations** on
+screens to run the warehouse floor. Five slices ship today: **stations** on
 `fulfillment-execution` (register, check in/out, claim the next task, scan to
-confirm, keep the lease alive, complete, break case), **receiving** on
+confirm, report a short pick, keep the lease alive, complete, break case), **receiving** on
 `inbound-receiving` (scan cartons, cases and items against a receipt, close it),
 the **yard** on `yard-management` (gate check-in/reject/check-out, hostler
-moves, dock door work) and **equipment** on `equipment-management` (sign on to a
+moves, dock door work), **counts** on `inventory-storage` (the bins it asks to
+have counted) and **equipment** on `equipment-management` (sign on to a
 unit by its label, the pre-use checklist, defect report, sign-off at check-out). React 19 + Vite static files behind nginx; no binary,
 no backend of its own.
 
@@ -29,7 +30,7 @@ adoption as a consumer: `docs/docs/adr/0001-adopt-fleet-rest-api-guideline.md`.
 
 - **Kong only.** Every call goes to same-origin `/api/<context>/...`
   (`fulfillment-execution`, `inbound-receiving`, `yard-management`,
-  `equipment-management`; one module each in `src/api/`). No direct service URLs, no BFF for commands, no shared
+  `equipment-management`, `inventory-storage`; one module each in `src/api/`). No direct service URLs, no BFF for commands, no shared
   database, ever. One context's screen calls only that context's API; a flow
   that needs two contexts makes two explicit calls and shows each result.
 - **Every command carries an `Idempotency-Key`.** Scanners and flaky Wi-Fi retry,
@@ -75,7 +76,7 @@ make a11y        # axe + every control named + touch targets >= 44px, every scre
 make contract     # requests vs the producers' OpenAPI; needs them beside this repo or FLOOR_SPEC_DIR=<dir>
 make check-dist   # built dist/: manifest, precache list, offline fallback, bundle budget (after make build)
 make mutation     # StrykerJS mutation run (incremental; --force for all); see MUTATION.md
-make e2e          # headless Chromium station, receiving, yard and equipment flows against E2E_BASE
+make e2e          # headless Chromium station, receiving, yard, equipment and count flows against E2E_BASE
 make guide-lint   # these guides: skills load, references resolve, context budget
 make harness-test # unit-test the agent hooks
 ```
